@@ -196,3 +196,19 @@ Snappy is a digital platform designed to enhance the management and tracking of 
 ## Acknowledgments
 - Credits to the original "Qwickly" application for inspiration.
 - Thanks to all contributors who have invested their time in improving this project.
+
+# snappy-attendance（二开版本）
+基于原仓库 [cheartl-Lxh/snappy-attendance](https://github.com/cheartl-Lxh/snappy-attendance) 二开的考勤管理系统。
+
+## 二开功能
+- 优化考勤仪表盘模板（admin/教授/学生端）；
+- 完善Excel导出逻辑（批量导出、样式优化）；
+- 新增/优化登录注册功能；
+- 支持批量签到、补签功能；
+
+## 运行方式
+1. 安装依赖：`pip install -r requirements.txt`
+2. 启动项目：`cd mysite && python manage.py runserver`
+
+## 开源协议
+与原项目保持一致（需补充原项目协议，如MIT/GPL）
