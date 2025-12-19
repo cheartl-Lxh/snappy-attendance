@@ -1,24 +1,38 @@
-# 忽略所有Excel导出文件（你的export_regen*.xlsx都在这里）
-*.xlsx
+# 虚拟环境（必须忽略）
+venv/
+env/
+.venv/
 
-# 忽略工具目录（如果tools/是本地测试用，不需要上传）
-tools/
+# IDE配置（必须忽略）
+.vscode/
+.idea/
+*.swp
+*.swo
 
-# Python项目通用忽略
+# Python编译文件（必须忽略）
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
-env/
-venv/
-.venv/
 
-# IDE/编辑器配置
-.idea/
-.vscode/
-*.swp
-*.swo
+# 敏感/本地配置文件（必须忽略）
+.env
+.env.local
+学生账号信息.txt
+启动.bat
 
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# Excel导出文件（之前的规则保留）
+*.xlsx
+
+# 工具目录（之前的规则保留）
+tools/
+
+# Azure函数（若仅本地测试，可忽略；如需上传则删除此行）
+# azure_functions/
+
+# Jupyter笔记（若仅本地测试，可忽略；如需上传则删除此行）
+# Testing_Group_Project_Database.ipynb
