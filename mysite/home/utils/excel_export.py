@@ -4,9 +4,11 @@ from io import BytesIO
 from datetime import datetime
 from django.http import HttpResponse
 from django.db.models import Q
+from decimal import Decimal
 
 # openpyxl 用于导出后格式化表格（列宽、字体、冻结首行、数字格式等）
 import openpyxl
+import unicodedata
 from openpyxl.styles import Font, Alignment
 from openpyxl.utils import get_column_letter
 
@@ -25,16 +27,24 @@ def _style_writer_sheets(writer):
             cell.font = header_font
             cell.alignment = Alignment(horizontal='center')
         for i, column_cells in enumerate(ws.columns, 1):
-            max_length = 0
+            max_display_width = 0
             column = get_column_letter(i)
             for cell in column_cells:
                 try:
                     val = str(cell.value) if cell.value is not None else ''
                 except Exception:
                     val = ''
-                if len(val) > max_length:
-                    max_length = len(val)
-            adjusted_width = min(max_length + 2, 50)
+                # 计算显示宽度：对全角/宽字符计为2，其他计为1
+                display_len = 0
+                for ch in val:
+                    try:
+                        ea = unicodedata.east_asian_width(ch)
+                        display_len += 2 if ea in ('W', 'F') else 1
+                    except Exception:
+                        display_len += 1
+                if display_len > max_display_width:
+                    max_display_width = display_len
+            adjusted_width = min(max_display_width + 2, 50)
             ws.column_dimensions[column].width = adjusted_width
 
 
@@ -105,22 +115,57 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
         absent_count = attendance_records.filter(status='absent').count()
         total_students = len(set([r.student for r in attendance_records]))
 
+        # 计算本次会话的课时长度（小时）：
+        # 优先使用会话的 start_time/end_time；否则按课程时间段统计实际有签到的时段时长；默认 1 小时
+        hours = None
+        try:
+            if getattr(session, 'start_time', None) and getattr(session, 'end_time', None):
+                start_dt = datetime.combine(session.date, session.start_time)
+                end_dt = datetime.combine(session.date, session.end_time)
+                hours = (end_dt - start_dt).total_seconds() / 3600
+            else:
+                # 按课程时间段统计有签到的时段
+                try:
+                    time_slots = session.course.time_slots.all().order_by('order')
+                    if time_slots.exists():
+                        hours_total = 0
+                        for slot in time_slots:
+                            slot_count = 0
+                            for attendance in attendance_records.filter(status__in=['present', 'late']):
+                                try:
+                                    ts = getattr(attendance, 'timestamp', None)
+                                    if not ts:
+                                        continue
+                                    local_time = ts.astimezone(timezone.get_current_timezone()).time()
+                                    if slot.start_time <= local_time < slot.end_time:
+                                        slot_count += 1
+                                except Exception:
+                                    continue
+                            if slot_count > 0:
+                                slot_hours = (datetime.combine(session.date, slot.end_time) - datetime.combine(session.date, slot.start_time)).total_seconds() / 3600
+                                hours_total += slot_hours
+                        if hours_total > 0:
+                            hours = hours_total
+                except Exception:
+                    hours = None
+        except Exception:
+            hours = None
+        if hours is None:
+            hours = 1
+
         row = {
             '课程名称': session.course.course_name,
-            '学期': getattr(session.course, 'semester', ''),
             '上课日期': session.date,
             '课次编号': session.session_number,
-            '应到人数': total_students,
             '实到人数': present_count,
-            '迟到人数': late_count,
-            '缺勤人数': absent_count,
-            '出勤率': (present_count + late_count) / total_students * 100 if total_students > 0 else 0,
+            '课时长度(小时)': float(hours),
         }
 
         if fee_info:
             row.update({
                 '适用费率(元/小时)': float(fee_info.applicable_rate),
-                '课时长度(小时)': float(getattr(fee_info, 'hours', 0) or 0),
+                # 若已有计算信息，优先保留计算出的 hours
+                '课时长度(小时)': float(hours),
                 '总课时费(元)': float(fee_info.calculated_fee),
                 '计算时间': fee_info.calculation_time.strftime('%Y-%m-%d %H:%M'),
             })
@@ -129,7 +174,7 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
             fee_info = getattr(session, 'fee_calculation', None)
             row.update({
                 '适用费率(元/小时)': float(getattr(fee_info, 'applicable_rate', 0) or 0),
-                '课时长度(小时)': float(getattr(fee_info, 'hours', 0) or 0),
+                '课时长度(小时)': float(hours),
                 '总课时费(元)': float(getattr(fee_info, 'calculated_fee', fee) or fee or 0),
                 '计算时间': '实时计算',
             })
@@ -139,9 +184,38 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
         # 详细与 per-session 数据
         sid = session.id
         per_session_data[sid] = []
+        # 计算本会话的总费用与出勤人数，用于确定每位学生的个人费用
+        try:
+            if fee_info and getattr(fee_info, 'calculated_fee', None) is not None:
+                total_session_fee = Decimal(str(fee_info.calculated_fee))
+                session_attendance_count = int(getattr(fee_info, 'attendance_count', 0) or 0)
+            else:
+                total_session_fee = Decimal(str(session.calculate_fee() or 0))
+                session_attendance_count = session.attendance_records.filter(status__in=['present', 'late']).count()
+        except Exception:
+            total_session_fee = Decimal('0')
+            session_attendance_count = 0
+
         for record in session.attendance_records.select_related('student'):
             ts = getattr(record, 'timestamp', None) or getattr(record, 'date', None)
             student_id_val = record.student.id if user_is_admin else ''
+            # 计算该学生在本会话的个人费用：优先使用 Attendance.calculated_fee
+            try:
+                attended = record.status in ['present', 'late']
+            except Exception:
+                attended = False
+
+            # 优先使用记录上的个人费用
+            try:
+                if getattr(record, 'calculated_fee', None) is not None:
+                    personal_fee = Decimal(str(record.calculated_fee))
+                elif attended and session_attendance_count > 0 and total_session_fee > 0:
+                    personal_fee = (total_session_fee / Decimal(session_attendance_count)).quantize(Decimal('0.01'))
+                else:
+                    personal_fee = Decimal('0')
+            except Exception:
+                personal_fee = Decimal('0')
+
             r = {
                 '会话ID': sid,
                 '课程名称': session.course.course_name,
@@ -151,6 +225,7 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
                 '学生姓名': record.student.name,
                 '签到状态': record.status,
                 '记录时间': ts,
+                '学生个人费用(元)': float(personal_fee),
             }
             detailed_data.append(r)
             per_session_data[sid].append(r)
@@ -163,11 +238,15 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
 
     # 将所有 datetime/date 类型转换为字符串，避免 pandas 导出时因 timezone-aware 导致错误
     import datetime as _dt
-    def _sanitize_value(v):
+    def _sanitize_value(key, v):
+        # 保留 '上课日期' 的 date 对象以便写入 Excel 时作为日期单元格
         try:
             if isinstance(v, _dt.datetime):
+                # 把 datetime 转为字符串（避免 timezone-aware 导出错误）
                 return v.strftime('%Y-%m-%d %H:%M:%S')
             if isinstance(v, _dt.date):
+                if key == '上课日期':
+                    return v
                 return v.strftime('%Y-%m-%d')
         except Exception:
             pass
@@ -175,28 +254,72 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
 
     for row in data:
         for k, v in list(row.items()):
-            row[k] = _sanitize_value(v)
+            row[k] = _sanitize_value(k, v)
 
     for row in detailed_data:
         for k, v in list(row.items()):
-            row[k] = _sanitize_value(v)
+            row[k] = _sanitize_value(k, v)
 
     for sid, rows in per_session_data.items():
         for r in rows:
             for k, v in list(r.items()):
-                r[k] = _sanitize_value(v)
+                r[k] = _sanitize_value(k, v)
 
-    df = pd.DataFrame(data)
+        df = pd.DataFrame(data)
     if df.empty:
         df = pd.DataFrame({'提示': ['没有找到符合条件的记录']})
 
     output = BytesIO()
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
         df.to_excel(writer, sheet_name='课时费汇总', index=False)
+        # 在课时费汇总表尾添加总计（总课时费之和）
+        try:
+            ws_summary = writer.sheets.get('课时费汇总')
+            # 如果存在 总课时费(元) 列，则写入总计
+            if ws_summary is not None and '总课时费(元)' in df.columns:
+                total_fee = 0.0
+                try:
+                    total_fee = float(sum((r.get('总课时费(元)') or 0) for r in data))
+                except Exception:
+                    total_fee = 0.0
+                total_row = ws_summary.max_row + 1
+                ws_summary.cell(row=total_row, column=1).value = '总计'
+                # 找到总课时费列索引（基于 header）
+                headers = [c.value for c in ws_summary[1]]
+                if '总课时费(元)' in headers:
+                    fee_col_idx = headers.index('总课时费(元)') + 1
+                    cell = ws_summary.cell(row=total_row, column=fee_col_idx)
+                    cell.value = total_fee
+                    cell.number_format = '#,##0.00'
+                    from openpyxl.styles import Font
+                    bold = Font(bold=True)
+                    ws_summary.cell(row=total_row, column=1).font = bold
+                    cell.font = bold
+        except Exception:
+            pass
 
         if include_per_session and detailed_data:
             detailed_df = pd.DataFrame(detailed_data)
             detailed_df.to_excel(writer, sheet_name='详细签到记录', index=False)
+            # 在详细签到记录表尾添加总计（学生个人费用之和）
+            try:
+                ws = writer.sheets.get('详细签到记录')
+                if ws is not None and '学生个人费用(元)' in list(detailed_df.columns):
+                    total_val = float(detailed_df['学生个人费用(元)'].sum())
+                    total_row = ws.max_row + 1
+                    # 在第一列写入标签，在费用列写入数值
+                    ws.cell(row=total_row, column=1).value = '总计'
+                    fee_col_idx = list(detailed_df.columns).index('学生个人费用(元)') + 1
+                    cell = ws.cell(row=total_row, column=fee_col_idx)
+                    cell.value = total_val
+                    cell.number_format = '#,##0.00'
+                    # 加粗总计行标签与数值
+                    from openpyxl.styles import Font
+                    bold = Font(bold=True)
+                    ws.cell(row=total_row, column=1).font = bold
+                    cell.font = bold
+            except Exception:
+                pass
 
         if include_per_session:
             for sid, rows in per_session_data.items():
@@ -205,6 +328,23 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
                 sess_df = pd.DataFrame(rows)
                 sheet_name = f'session_{sid}'[:31]
                 sess_df.to_excel(writer, sheet_name=sheet_name, index=False)
+                # 在每个会话表尾添加总计（学生个人费用之和）
+                try:
+                    ws = writer.sheets.get(sheet_name)
+                    if ws is not None and '学生个人费用(元)' in list(sess_df.columns):
+                        total_val = float(sess_df['学生个人费用(元)'].sum())
+                        total_row = ws.max_row + 1
+                        ws.cell(row=total_row, column=1).value = '总计'
+                        fee_col_idx = list(sess_df.columns).index('学生个人费用(元)') + 1
+                        cell = ws.cell(row=total_row, column=fee_col_idx)
+                        cell.value = total_val
+                        cell.number_format = '#,##0.00'
+                        from openpyxl.styles import Font
+                        bold = Font(bold=True)
+                        ws.cell(row=total_row, column=1).font = bold
+                        cell.font = bold
+                except Exception:
+                    pass
 
         # 费率规则与时间段配置
         if include_rules or include_time_slots:
@@ -248,16 +388,95 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
                 student = Student.objects.get(id=student_id)
                 # 计算并写入学生分摊（简化版）
                 share_rows = []
+                from ..models import Session
                 for sid, rows in per_session_data.items():
-                    # 找到 session 对象
-                    pass
-                # 这里只生成一个空表头占位，复杂逻辑可通过原函数补充
-                pd.DataFrame([{'提示': '学生分摊明细可通过单独导出实现'}]).to_excel(writer, sheet_name='学生分摊', index=False)
+                    try:
+                        sess = Session.objects.select_related('course').get(id=sid)
+                    except Exception:
+                        continue
+                    # 获取会话费用
+                    fee_obj = getattr(sess, 'fee_calculation', None)
+                    if fee_obj and getattr(fee_obj, 'calculated_fee', None) is not None:
+                        session_fee = Decimal(str(fee_obj.calculated_fee))
+                    else:
+                        try:
+                            session_fee = Decimal(str(sess.calculate_fee() or 0))
+                        except Exception:
+                            session_fee = Decimal('0')
+
+                    # 出勤人数（present/late）
+                    try:
+                        attendance_count = sess.attendance_records.filter(status__in=['present','late']).count()
+                    except Exception:
+                        attendance_count = 0
+
+                    # 学生是否出勤
+                    attended = sess.attendance_records.filter(student_id=student_id, status__in=['present','late']).exists()
+
+                    share = Decimal('0')
+                    if attended and attendance_count > 0 and session_fee > 0:
+                        share = (session_fee / Decimal(attendance_count)).quantize(Decimal('0.01'))
+
+                    share_rows.append({
+                        '会话ID': sid,
+                        '课程': sess.course.course_name,
+                        '上课日期': sess.date,
+                        '课次': sess.session_number,
+                        '会话总费用': float(session_fee),
+                        '出勤人数': attendance_count,
+                        '学生出勤': '是' if attended else '否',
+                        '学生个人费用(元)': float(share),
+                    })
+
+                if share_rows:
+                    pd.DataFrame(share_rows).to_excel(writer, sheet_name='学生分摊', index=False)
+                else:
+                    pd.DataFrame([{'提示': '未找到学生分摊记录（或学生未出勤）'}]).to_excel(writer, sheet_name='学生分摊', index=False)
             except Exception:
                 pass
 
         # 样式
         _style_writer_sheets(writer)
+
+        # 应用列格式（货币/百分比/日期/时间）
+        try:
+            _apply_column_formats(writer, '课时费汇总', {
+                '总课时费(元)': '#,##0.00',
+                '适用费率(元/小时)': '#,##0.00',
+                '上课日期': 'yyyy-mm-dd',
+                '出勤率': '0.0%'
+            })
+        except Exception:
+            pass
+
+        try:
+            _apply_column_formats(writer, '详细签到记录', {
+                '上课日期': 'yyyy-mm-dd',
+                '记录时间': 'yyyy-mm-dd hh:mm:ss',
+                '学生个人费用(元)': '#,##0.00',
+            })
+        except Exception:
+            pass
+
+        try:
+            _apply_column_formats(writer, '学生分摊', {
+                '会话总费用': '#,##0.00',
+                '学生个人费用(元)': '#,##0.00',
+            })
+        except Exception:
+            pass
+
+        # per-session sheets 格式
+        for sid in per_session_data.keys():
+            sheet_name = f'session_{sid}'[:31]
+            try:
+                _apply_column_formats(writer, sheet_name, {
+                    '上课日期': 'yyyy-mm-dd',
+                    '记录时间': 'yyyy-mm-dd hh:mm:ss',
+                    '学生个人费用(元)': '#,##0.00',
+                })
+            except Exception:
+                pass
 
     output.seek(0)
     filename = f"综合导出_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
@@ -322,16 +541,4 @@ def export_student_fee_summary(student_id, course_id=None, start_date=None, end_
         from ..utils.excel_export import export_full_report
     return export_full_report(course_id=course_id, start_date=start_date, end_date=end_date,
                               student_id=student_id, include_student_share=True, user_is_admin=True)
-        }])
-        summary_df.to_excel(writer, sheet_name='概要', index=False)
-        # 样式优化
-        _style_writer_sheets(writer)
-
-    output.seek(0)
-    filename = f"学生费用_{student.name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
-    response = HttpResponse(
-        output.getvalue(),
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    )
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
-    return response
+    

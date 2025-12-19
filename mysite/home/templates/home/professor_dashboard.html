@@ -266,7 +266,7 @@
                 </div>
 
                 <div class="mb-3">
-                  <label class="form-label">下课结束时间（必填）</label>
+                  <label class="form-label">结束时间（必填）</label>
                   <input type="time" class="form-control" name="session_end_time" placeholder="10:30" required>
                   <div class="form-text">费用将根据上课开始与下课结束时间的时长按课程计费规则计算。</div>
                 </div>
@@ -354,12 +354,12 @@
                 </div>
 
                 <div class="mb-3">
-                  <label class="form-label">会话开始时间（必填）</label>
+                  <label class="form-label">上课开始时间（必填）</label>
                   <input type="time" class="form-control" name="makeup_start_time" placeholder="08:30" required>
                 </div>
 
                 <div class="mb-3">
-                  <label class="form-label">会话结束时间（必填）</label>
+                  <label class="form-label">结束时间（必填）</label>
                   <input type="time" class="form-control" name="makeup_end_time" placeholder="10:30" required>
                   <div class="form-text">费用将根据上课开始与下课结束时间的时长按课程计费规则计算。</div>
                 </div>
@@ -395,7 +395,7 @@
               <div class="mb-3 d-flex gap-2 align-items-center">
                 <!-- <button id="export_selected_btn" class="btn btn-outline-success">导出所选课次</button> -->
                 <button id="export_all_btn" class="btn btn-outline-primary">导出Excel</button>
-                <small class="text-muted ms-2">可选多项后点击“导出所选课次”</small>
+                <small class="text-muted ms-2">点击进入导出页面</small>
               </div>
               <!-- 隐藏表单用于触发浏览器下载（避免嵌套表单） -->
               <form id="export_selected_form" method="post" action="{% url 'professor_export_selected_sessions' %}" style="display:none;">
@@ -405,9 +405,9 @@
                 {% for session in sessions_page.object_list %}
                 <div class="mb-4">
                   <h6 class="text-primary">
-                    <input type="checkbox" class="session-export-checkbox me-2" data-session-id="{{ session.id }}"> 课次 {{ session.session_number }} - {{ session.date|date:"Y-m-d" }}
-                    <small class="text-muted ms-2">费用: ¥{{ session.calculate_fee }}</small>
-                  </h6>
+                      课次 {{ session.session_number }} - {{ session.date|date:"Y-m-d" }}
+                      <small class="text-muted ms-2">费用: ¥{{ session.calculate_fee }}</small>
+                    </h6>
                   <table class="table table-sm">
                     <thead>
                       <tr>
@@ -559,7 +559,6 @@
         return cookieValue;
       }
 
-      const exportSelectedBtn = document.getElementById('export_selected_btn');
       const exportAllBtn = document.getElementById('export_all_btn');
 
       function buildExportUrl(extraParams = {}){
@@ -577,14 +576,7 @@
         return url + (params.toString() ? ('?' + params.toString()) : '');
       }
 
-      if(exportSelectedBtn){
-        exportSelectedBtn.addEventListener('click', function(){
-          const checked = Array.from(document.querySelectorAll('.session-export-checkbox')).filter(ch => ch.checked).map(ch => ch.dataset.sessionId);
-          if(checked.length === 0){ alert('请先勾选要导出的课次'); return; }
-          const href = buildExportUrl({ session_ids: checked });
-          window.location.href = href;
-        });
-      }
+      // 导出所选功能已移除，保留导出全部按钮
 
       if(exportAllBtn){
         exportAllBtn.addEventListener('click', function(){
