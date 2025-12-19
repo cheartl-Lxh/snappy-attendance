@@ -1,0 +1,67 @@
+<!-- mysite/templates/home/navbar.html -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+  <div class="container">
+    <a class="navbar-brand" href="{% url 'home' %}">首页</a>
+    <button
+      class="navbar-toggler"
+      type="button"
+      data-bs-toggle="collapse"
+      data-bs-target="#navbarNav"
+      aria-controls="navbarNav"
+      aria-expanded="false"
+      aria-label="Toggle navigation"
+    >
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav me-auto">
+        {% if user.is_authenticated %} {% if role == 'admin' %}
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'admin_dashboard' %}"
+            >管理员仪表盘</a
+          >
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'rate_rules' %}">费率规则</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'fee_calculation' %}">课时费计算</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'system_status' %}">系统状态</a>
+        </li>
+        {% elif role == 'professor' %}
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'professor_dashboard' %}"
+            >教师仪表盘</a
+          >
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'fee_calculation' %}">课时费计算</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'student_fee_summary' %}"
+            >学生费用汇总</a
+          >
+        </li>
+        {% endif %} {% endif %}
+      </ul>
+      <ul class="navbar-nav">
+        {% if user.is_authenticated %}
+        <li class="nav-item">
+          <span class="navbar-text"
+            >欢迎，{{ user.get_full_name|default:user.username }}</span
+          >
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'logout' %}">登出</a>
+        </li>
+        {% else %}
+        <li class="nav-item">
+          <a class="nav-link" href="{% url 'login' %}">登录</a>
+        </li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>

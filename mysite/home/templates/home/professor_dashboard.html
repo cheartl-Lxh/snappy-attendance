@@ -1,40 +1,598 @@
+<!-- mysite/templates/home/professor_dashboard.html -->
 {% load static %}
 
-{% block content %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>教师工作台</title>
+    <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/all.css' %}" />
+  </head>
+  <body>
+    {% include 'home/navbar.html' %}
 
-<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css">
-<link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.8.1/css/all.css">
-<link rel="stylesheet" href="{% static 'styles.css' %}">
-
-<div class="container mt-5">
-    <div class="jumbotron bg-light text-center">
-        <h1 class="display-4 text-primary">Professor <span class ="display-4 text-secondary" > {{professor.name}}</span></h1>
-        <p class="lead">Select a class to manage attendance codes.</p>
-        <hr class="my-4">
-    </div>
-
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <form action="{% url 'professor_dashboard' %}" method="post">
-                {% csrf_token %}
-                <div class="form-group">
-                    <label for="selectClass">Select Class:</label>
-                    <select class="form-control" id="selectClass" name="selected_class">
-                        {% for course in classes %}
-                            <option value="{{ course.id }}">{{ course.course_name }}</option>
-                        {% empty %}
-                            <option>No courses available</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <button type="submit" class="btn btn-primary">Display Codes</button>
-            </form>
+    <div class="container mt-5">
+      <div class="row">
+        <div class="col-12">
+          <h1 class="text-center mb-4">教师工作台</h1>
+          <p class="text-center text-muted">
+            欢迎您，{{ professor.user.get_full_name|default:professor.user.username }}
+          </p>
         </div>
+      </div>
+
+      <script>
+      document.addEventListener('DOMContentLoaded', function(){
+        const input = document.getElementById('student_filter');
+        const sugg = document.getElementById('student_suggestions');
+        const hiddenId = document.getElementById('student_id');
+        if(!input || !sugg) return; // nothing to do
+        let timer = null;
+        let activeIndex = -1;
+        function clearSuggestions(){ sugg.innerHTML=''; sugg.style.display='none'; activeIndex = -1; }
+        function setActive(index){
+          const items = sugg.querySelectorAll('.list-group-item');
+          if(items.length===0) return;
+          items.forEach(it=> it.classList.remove('active'));
+          if(index < 0) { activeIndex = -1; return; }
+          if(index >= items.length) index = items.length - 1;
+          items[index].classList.add('active');
+          activeIndex = index;
+        }
+        function chooseActive(){
+          const items = sugg.querySelectorAll('.list-group-item');
+          if(activeIndex>=0 && activeIndex < items.length){
+            const el = items[activeIndex];
+            el.click();
+          }
+        }
+        function renderList(items){
+          sugg.innerHTML = '';
+          if(!items || items.length===0){ clearSuggestions(); return; }
+          items.forEach(it=>{
+            const a = document.createElement('a');
+            a.className = 'list-group-item list-group-item-action';
+            a.href = '#';
+            const display = it.display || it.name || it.full_name || it.student_name || '';
+            a.textContent = display;
+            a.dataset.id = it.id || it.pk || '';
+            a.addEventListener('click', function(ev){ ev.preventDefault(); input.value = this.textContent; if(hiddenId) hiddenId.value = this.dataset.id; clearSuggestions(); if(input.form) input.form.submit(); });
+            sugg.appendChild(a);
+          });
+          sugg.style.display = 'block';
+          activeIndex = -1;
+        }
+
+        function fetchSuggestions(q){
+          if(!q || q.length<1){ clearSuggestions(); return; }
+          const courseSelect = document.getElementById('selected_class');
+          const courseId = courseSelect ? courseSelect.value : '';
+          const url = new URL(window.location.origin + '/professor/student-search/');
+          url.searchParams.set('q', q);
+          if(courseId) url.searchParams.set('course_id', courseId);
+          fetch(url.toString(), { credentials: 'same-origin' })
+            .then(r=>{ if(!r.ok) throw new Error('网络错误'); return r.json(); })
+            .then(data=> renderList(data.results || []))
+            .catch(()=> clearSuggestions());
+        }
+
+        input.addEventListener('input', function(){
+          if(hiddenId) hiddenId.value = '';
+          if(timer) clearTimeout(timer);
+          timer = setTimeout(()=> fetchSuggestions(this.value.trim()), 250);
+        });
+
+        input.addEventListener('keydown', function(ev){
+          const items = sugg.querySelectorAll('.list-group-item');
+          if(ev.key === 'ArrowDown'){
+            ev.preventDefault();
+            setActive(activeIndex + 1);
+            return;
+          }
+          if(ev.key === 'ArrowUp'){
+            ev.preventDefault();
+            setActive(activeIndex - 1);
+            return;
+          }
+          if(ev.key === 'Enter'){
+            if(sugg.style.display === 'block' && activeIndex >= 0){ ev.preventDefault(); chooseActive(); }
+            return;
+          }
+          if(ev.key === 'Escape'){
+            clearSuggestions();
+            return;
+          }
+        });
+
+        document.addEventListener('click', function(ev){ if(!sugg.contains(ev.target) && ev.target!==input) clearSuggestions(); });
+      });
+      </script>
+      {% if messages %}
+      <div class="messages">
+        {% for message in messages %}
+        <div
+          class="alert alert-{{ message.tags }} alert-dismissible fade show"
+          role="alert"
+        >
+          {{ message }}
+          <button
+            type="button"
+            class="btn-close"
+            data-bs-dismiss="alert"
+            aria-label="Close"
+          ></button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <!-- 课程选择 -->
+      <div class="row mt-4">
+        <div class="col-md-6 mx-auto">
+          <div class="card">
+            <div class="card-header">
+              <h5>选择课程</h5>
+            </div>
+            <div class="card-body">
+              <form method="get">
+                <div class="mb-3">
+                  <label for="selected_class" class="form-label">选择课程</label>
+                  <select
+                    class="form-select"
+                    id="selected_class"
+                    name="course_id"
+                    onchange="this.form.submit()"
+                  >
+                    <option value="">-- 请选择课程 --</option>
+                    {% for course in classes %}
+                    <option value="{{ course.id }}" {% if selected_course and selected_course.id == course.id %}selected{% endif %}>
+                      {{ course.course_name }} - {{ course.semester }}
+                    </option>
+                    {% endfor %}
+                  </select>
+                </div>
+                {% if selected_course %}
+                <div class="mb-3">
+                  <label class="form-label">筛选学生与日期（可选）</label>
+                  <div class="input-group position-relative">
+                    <input type="text" autocomplete="off" class="form-control" id="student_filter" name="student_query" placeholder="输入学生姓名或学号搜索" value="{{ student_query|default:'' }}">
+                    <input type="hidden" name="student_id" id="student_id" value="{{ selected_student_id|default:'' }}">
+                    <input type="date" name="start_date" class="form-control" value="{{ start_date }}" onchange="this.form.submit()">
+                    <input type="date" name="end_date" class="form-control" value="{{ end_date }}" onchange="this.form.submit()">
+                    <div id="student_suggestions" class="list-group position-absolute" style="z-index:1000;display:none;max-height:240px;overflow:auto;width:100%;top:100%;"></div>
+                  </div>
+                </div>
+                {% endif %}
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% if not selected_course %}
+      <!-- 总表显示 -->
+      <div class="row mt-4">
+        <div class="col-12">
+          <div class="card">
+            <div class="card-header">
+              <h5>所有课程签到总表</h5>
+            </div>
+            <div class="card-body">
+              <table class="table table-striped">
+                <thead>
+                  <tr>
+                    <th>课程名称</th>
+                    <th>学期</th>
+                    <th>课次日期</th>
+                    <th>总学生数</th>
+                    <th>已签到</th>
+                    <th>缺席</th>
+                    <th>出勤率</th>
+                    <th>费用</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for item in all_sessions %}
+                  <tr>
+                    <td>{{ item.course.course_name }}</td>
+                    <td>{{ item.course.semester }}</td>
+                    <td>{{ item.session.date|date:"Y-m-d" }}</td>
+                    <td>{{ item.total_students }}</td>
+                    <td><span class="badge bg-success">{{ item.attended_count }}</span></td>
+                    <td><span class="badge bg-danger">{{ item.absent_count }}</span></td>
+                    <td>
+                      {{ item.attendance_rate|floatformat:1 }}%
+                    </td>
+                    <td>¥{{ item.fee }}</td>
+                  </tr>
+                  {% empty %}
+                  <tr>
+                    <td colspan="8" class="text-muted text-center">暂无课次记录</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th colspan="7" class="text-end">总金额：</th>
+                    <th>¥{{ all_sessions_total_fee|default:0 }}</th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if selected_course %}
+      <!-- 签到记录输入 -->
+      <div class="row mt-4">
+        <div class="col-md-6">
+          <div class="card">
+            <div class="card-header">
+              <h5>批量记录学生签到</h5>
+            </div>
+            <div class="card-body">
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="bulk_record_attendance">
+                <input type="hidden" name="course_id" value="{{ selected_course.id }}">
+
+                <div class="mb-3">
+                  <label class="form-label">签到学生姓名</label>
+                  <textarea
+                    class="form-control"
+                    name="student_names"
+                    rows="3"
+                    placeholder="输入已签到的学生姓名，用逗号、空格或换行分隔&#10;例如：张三，李四，王五，赵六"
+                    required
+                  ></textarea>
+                  <div class="form-text">
+                    支持中文逗号(，)、英文逗号(,)、空格、换行分隔多个学生姓名
+                  </div>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">签到时间</label>
+                  <input type="datetime-local" class="form-control" name="attendance_time" required>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">上课开始时间（必填）</label>
+                  <input type="time" class="form-control" name="session_start_time" placeholder="08:30" required>
+                  <div class="form-text">费用将根据上课开始与下课结束时间的时长按课程计费规则计算。</div>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">下课结束时间（必填）</label>
+                  <input type="time" class="form-control" name="session_end_time" placeholder="10:30" required>
+                  <div class="form-text">费用将根据上课开始与下课结束时间的时长按课程计费规则计算。</div>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">签到状态</label>
+                  <select class="form-select" name="status" required>
+                    <option value="present">正常签到</option>
+                    <option value="late">迟到</option>
+                  </select>
+                </div>
+
+                <button type="submit" class="btn btn-success">
+                  <i class="fas fa-users"></i> 批量记录签到
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+        <!-- 快速添加学生 -->
+        <!-- <div class="col-md-6">
+          <div class="card">
+            <div class="card-header">
+              <h5>添加新学生</h5>
+            </div>
+            <div class="card-body">
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_student">
+                <input type="hidden" name="course_id" value="{{ selected_course.id }}">
+
+                <div class="mb-3">
+                  <label class="form-label">学生姓名</label>
+                  <input type="text" class="form-control" name="student_name" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                  <i class="fas fa-plus"></i> 添加学生
+                </button>
+              </form>
+            </div>
+          </div> -->
+        {% if selected_course %}
+        <!-- 补录学生签到 -->
+        <div class="col-md-6">
+          <div class="card">
+            <div class="card-header">
+              <h5>补录学生签到</h5>
+            </div>
+            <div class="card-body">
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="makeup_record_attendance">
+
+                <div class="mb-3">
+                  <label class="form-label">选择课次</label>
+                  <select class="form-select" name="session_id" required>
+                    <option value="">-- 请选择课次 --</option>
+                    {% for session in sessions %}
+                    <option value="{{ session.id }}">
+                      {{ session.date|date:"Y-m-d" }} - 课次 {{ session.session_number }}
+                    </option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">补录学生姓名</label>
+                  <textarea
+                    class="form-control"
+                    name="makeup_student_names"
+                    rows="3"
+                    placeholder="输入补录的学生姓名，用逗号、空格或换行分隔&#10;例如：张三，李四，王五，赵六"
+                    required
+                  ></textarea>
+                  <div class="form-text">
+                    支持中文逗号(，)、英文逗号(,)、空格、换行分隔多个学生姓名
+                  </div>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">签到时间</label>
+                  <input type="datetime-local" class="form-control" name="makeup_attendance_time" required>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">会话开始时间（必填）</label>
+                  <input type="time" class="form-control" name="makeup_start_time" placeholder="08:30" required>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">会话结束时间（必填）</label>
+                  <input type="time" class="form-control" name="makeup_end_time" placeholder="10:30" required>
+                  <div class="form-text">费用将根据上课开始与下课结束时间的时长按课程计费规则计算。</div>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">签到状态</label>
+                  <select class="form-select" name="makeup_status" required>
+                    <option value="present">正常签到</option>
+                    <option value="late">迟到</option>
+                  </select>
+                </div>
+
+                <button type="submit" class="btn btn-warning">
+                  <i class="fas fa-plus-circle"></i> 补录签到
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if selected_course %}
+      <!-- 签到记录表（分页显示会话） -->
+      <div class="row mt-4">
+        <div class="col-12">
+          <div class="card">
+            <div class="card-header">
+              <h5>{{ selected_course.course_name }} - 签到记录（按课次）</h5>
+            </div>
+            <div class="card-body">
+              <!-- 导出工具栏（导出所选 / 导出全部） -->
+              <div class="mb-3 d-flex gap-2 align-items-center">
+                <!-- <button id="export_selected_btn" class="btn btn-outline-success">导出所选课次</button> -->
+                <button id="export_all_btn" class="btn btn-outline-primary">导出Excel</button>
+                <small class="text-muted ms-2">可选多项后点击“导出所选课次”</small>
+              </div>
+              <!-- 隐藏表单用于触发浏览器下载（避免嵌套表单） -->
+              <form id="export_selected_form" method="post" action="{% url 'professor_export_selected_sessions' %}" style="display:none;">
+                {% csrf_token %}
+              </form>
+              {% if sessions_page and sessions_page.object_list %}
+                {% for session in sessions_page.object_list %}
+                <div class="mb-4">
+                  <h6 class="text-primary">
+                    <input type="checkbox" class="session-export-checkbox me-2" data-session-id="{{ session.id }}"> 课次 {{ session.session_number }} - {{ session.date|date:"Y-m-d" }}
+                    <small class="text-muted ms-2">费用: ¥{{ session.calculate_fee }}</small>
+                  </h6>
+                  <table class="table table-sm">
+                    <thead>
+                      <tr>
+                        <th>学生姓名</th>
+                        <th>签到时间</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for record in session.attendance_records.all %}
+                      <tr>
+                        <td>{{ record.student.name }}</td>
+                        <td>{{ record.timestamp|date:"H:i:s" }}</td>
+                        <td>
+                          {% if record.status == 'present' %}
+                            <span class="badge bg-success">正常</span>
+                          {% elif record.status == 'late' %}
+                            <span class="badge bg-warning">迟到</span>
+                          {% else %}
+                            <span class="badge bg-danger">缺席</span>
+                          {% endif %}
+                        </td>
+                        <td>
+                          <form method="post" style="display: inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_attendance">
+                            <input type="hidden" name="record_id" value="{{ record.id }}">
+                            <input type="hidden" name="course_id" value="{{ selected_course.id }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('确定删除这条记录吗？')">
+                              <i class="fas fa-trash"></i>
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
+                      {% empty %}
+                      <tr>
+                        <td colspan="4" class="text-muted text-center">该课次暂无签到记录</td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+                {% endfor %}
+
+                <!-- 分页控件 -->
+                <nav aria-label="Session pagination">
+                  <ul class="pagination">
+                    {% if sessions_page.has_previous %}
+                      <li class="page-item"><a class="page-link" href="?page={{ sessions_page.previous_page_number }}{% if selected_course %}&course_id={{ selected_course.id }}{% endif %}{% if selected_student %}&student_id={{ selected_student.id }}{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}">上一页</a></li>
+                    {% else %}
+                      <li class="page-item disabled"><span class="page-link">上一页</span></li>
+                    {% endif %}
+                    <li class="page-item disabled"><span class="page-link">第 {{ sessions_page.number }} / {{ sessions_page.paginator.num_pages }} 页</span></li>
+                    {% if sessions_page.has_next %}
+                      <li class="page-item"><a class="page-link" href="?page={{ sessions_page.next_page_number }}{% if selected_course %}&course_id={{ selected_course.id }}{% endif %}{% if selected_student %}&student_id={{ selected_student.id }}{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}">下一页</a></li>
+                    {% else %}
+                      <li class="page-item disabled"><span class="page-link">下一页</span></li>
+                    {% endif %}
+                  </ul>
+                </nav>
+
+              {% else %}
+                <p class="text-muted text-center">暂无签到记录</p>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- 选中学生的费用/出勤明细（单独展示，避免在每个会话内重复） -->
+      {% if selected_student %}
+      <div class="row mt-4">
+        <div class="col-12">
+          <div class="card">
+            <div class="card-header"><h5>{{ selected_student.name }} 的费用与出勤明细</h5></div>
+            <div class="card-body">
+              <table class="table table-sm">
+                <thead>
+                  <tr><th>日期</th><th>课次</th><th>课程费用(元)</th><th>上课人数</th><th>学生费用(元)</th><th>出勤</th></tr>
+                </thead>
+                <tbody>
+                  {% for row in student_details %}
+                  <tr>
+                    <td>{{ row.date }}</td>
+                    <td>{{ row.session.session_number }}</td>
+                    <td>{{ row.session_fee }}</td>
+                    <td>{{ row.attendance_count }}</td>
+                    <td>{{ row.share }}</td>
+                    <td>{% if row.attended %}是{% else %}否{% endif %}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              <div class="d-flex justify-content-between align-items-center">
+                <div class="alert alert-info mb-0">总计费：¥{{ student_total_share }}</div>
+                <form method="post" action="{% url 'export_student_fees' %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="student_id" value="{{ selected_student.id }}">
+                  <input type="hidden" name="course_id" value="{{ selected_course.id }}">
+                  <input type="hidden" name="start_date" value="{{ start_date }}">
+                  <input type="hidden" name="end_date" value="{{ end_date }}">
+                  <button class="btn btn-success">导出该学生明细为Excel</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if classes|length == 0 %}
+      <div class="alert alert-info mt-3">
+        <i class="fas fa-info-circle"></i>
+        您还没有被分配任何课程。如需添加课程，请联系管理员。
+      </div>
+      {% endif %}
+
+      <div class="row mt-4">
+        <div class="col-12 text-center">
+          <a href="{% url 'home' %}" class="btn btn-secondary">
+            <i class="fas fa-home"></i> 返回首页
+          </a>
+          <a href="{% url 'logout' %}" class="btn btn-outline-danger ms-2">
+            <i class="fas fa-sign-out-alt"></i> 退出登录
+          </a>
+        </div>
+      </div>
     </div>
-</div>
 
-{% endblock %}
+    <script src="{% static 'js/jquery-3.3.1.slim.min.js' %}"></script>
+    <script src="{% static 'js/popper.min.js' %}"></script>
+    <script src="{% static 'js/bootstrap.min.js' %}"></script>
+    <script>
+    (function(){
+      function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+          const cookies = document.cookie.split(';');
+          for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+              cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+              break;
+            }
+          }
+        }
+        return cookieValue;
+      }
 
-<script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"></script>
-<script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script>
+      const exportSelectedBtn = document.getElementById('export_selected_btn');
+      const exportAllBtn = document.getElementById('export_all_btn');
+
+      function buildExportUrl(extraParams = {}){
+        const params = new URLSearchParams(window.location.search);
+        // 合并额外参数（如 session_ids）
+        Object.keys(extraParams).forEach(k => {
+          const v = extraParams[k];
+          if(Array.isArray(v)){
+            v.forEach(item => params.append(k, item));
+          } else if(v !== undefined && v !== null && v !== ''){
+            params.set(k, v);
+          }
+        });
+        const url = '{% url "export_excel" %}';
+        return url + (params.toString() ? ('?' + params.toString()) : '');
+      }
+
+      if(exportSelectedBtn){
+        exportSelectedBtn.addEventListener('click', function(){
+          const checked = Array.from(document.querySelectorAll('.session-export-checkbox')).filter(ch => ch.checked).map(ch => ch.dataset.sessionId);
+          if(checked.length === 0){ alert('请先勾选要导出的课次'); return; }
+          const href = buildExportUrl({ session_ids: checked });
+          window.location.href = href;
+        });
+      }
+
+      if(exportAllBtn){
+        exportAllBtn.addEventListener('click', function(){
+          const href = buildExportUrl();
+          window.location.href = href;
+        });
+      }
+    })();
+    </script>
+  </body>
+</html>

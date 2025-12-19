@@ -1,0 +1,126 @@
+{% load static %} {% block content %}
+<!--
+Author: W3layouts
+Author URL: http://w3layouts.com
+-->
+<!DOCTYPE html>
+<html lang="zxx">
+  <head>
+    <title>签到计费管理</title>
+
+    <!-- Meta tags -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+
+    <!-- Style -->
+    <link
+      rel="stylesheet"
+      href="/static/css/style.css"
+      type="text/css"
+      media="all"
+    />
+    <link href="/static/images/班徽透明底.png" rel="shortcut icon" />
+    <script src="https://cdn.bootcss.com/jquery/3.4.1/jquery.min.js"></script>
+  </head>
+  <body>
+    {% include 'home/navbar.html' %}
+
+    <!-- login form -->
+    <section class="w3l-login">
+      <div class="overlay">
+        <div class="wrapper">
+          <div class="logo">
+            <a class="brand-logo" href="{% url 'home' %}">请登录后查看内容</a>
+          </div>
+          <div class="form-section">
+            <h3>登录</h3>
+            <h6>没有账号就注册</h6>
+            <form
+              action="{% url 'userauth' %}"
+              method="post"
+              class="signin-form"
+            >
+              {% csrf_token %}
+              <div class="form-input">
+                <input
+                  type="text"
+                  name="username"
+                  value="{{ username }}"
+                  placeholder="请输入账号"
+                  required=""
+                  autofocus
+                />
+              </div>
+              <div class="form-input">
+                <input
+                  type="password"
+                  name="password"
+                  value="{{ password }}"
+                  placeholder="请输入密码"
+                  required=""
+                />
+              </div>
+              <div class="form-input" style="width: 100%">
+                <input
+                  type="text"
+                  name="captcha"
+                  placeholder="请输入验证码"
+                  required=""
+                />
+              </div>
+              <a href="#" class="captcha" onclick="refreshCaptcha(event)">
+                <img
+                  src="{{ captcha.image_url }}"
+                  alt="点击切换"
+                  id="id_captcha"
+                />
+              </a>
+              <input
+                value="{{ captcha.hashkey }}"
+                name="hashkey"
+                type="hidden"
+                id="id_captcha_0"
+              />
+              {% if message.msg %}
+              <p style="color: red">{{ message.msg }}</p>
+              {% endif %}
+              <label class="check-remaind">
+                <input type="checkbox" />
+                <span class="checkmark"></span>
+                <p class="remember">记住我</p>
+              </label>
+              <button type="submit" class="btn btn-primary theme-button mt-4">
+                登录
+              </button>
+              <div class="new-signup">
+                <a href="#reload" class="signuplink"
+                  >忘记密码?请联系管理员重置密码</a
+                >
+              </div>
+            </form>
+            <p class="signup">
+              没有账号?
+              <a href="{% url 'register' %}" class="signuplink">注册</a>
+            </p>
+          </div>
+        </div>
+      </div>
+      <div id="stars"></div>
+      <div id="stars2"></div>
+      <div id="stars3"></div>
+    </section>
+    <script>
+      <!-- 动态刷新验证码js -->
+      function refreshCaptcha(event) {
+        event.preventDefault();
+        $.getJSON("/refresh_captcha/", function (result) {
+          $("#id_captcha").attr("src", result["image_url"]);
+          $("#id_captcha_0").val(result["hashkey"]);
+        });
+      }
+    </script>
+  </body>
+</html>
+
+{% endblock %}

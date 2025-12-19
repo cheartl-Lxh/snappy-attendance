@@ -6,31 +6,32 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ settings.APP_NAME }}</title>
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.8.1/css/all.css">
+    <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/all.css' %}">
 </head>
 <body>
+    {% include 'home/navbar.html' %}
 
 <div class="container mt-5">
     <div class="jumbotron bg-light text-center text-primary">
         <h1 class="display-4">{{ settings.APP_NAME }}</h1>
-        <p class="lead">Precision and security in tracking attendance.</p>
+        <p class="lead">考勤追踪的精确性和安全性。</p>
         <hr class="my-4">
-        <p>Efficiently manage classes and attendance records through your account.</p>
+        <p> 通过您的账户，可以高效管理班级和考勤记录。</p>
 
         {% block login %}
 
         {% if user.is_authenticated %}
 
-        <h1>Welcome back: <span style = font-color: "gray">{{user}}</span>!</h1>
-        <a href="{% url 'logout' %}?next={% url 'home' %}">Logout</a>
+        <h1>欢迎回来: <span style = font-color: "gray">{{user}}</span>!</h1>
+        <a href="{% url 'logout' %}">退出登录</a>
 
         <div class="row text-center mt-4">
             <div class="col">
-                {% if role == 'professor' %}
-                    <a href="{% url 'professor_attendance' %}" class="btn btn-success">Manage Attendance</a>
-                {% elif role == 'student' %}
-                    <a href="{% url 'student_attendance' %}" class="btn btn-success">View Attendance</a>
+                {% if role == 'admin' %}
+                    <a href="{% url 'admin_dashboard' %}" class="btn btn-danger">管理员工作台</a>
+                {% elif role == 'professor' %}
+                    <a href="{% url 'professor_dashboard' %}" class="btn btn-success">教师工作台</a>
                 {% endif %}
             </div>
         </div>
@@ -38,7 +39,7 @@
         {% else %}
         
         
-        <a class="btn btn-outline-primary btn-lg" href="{% url 'login' %}?next={% url 'home' %}" role="button">Login</a>
+        <a class="btn btn-outline-primary btn-lg" href="{% url 'login' %}?next={% url 'home' %}" role="button">登录</a>
 
         {% endif %}
 
@@ -49,23 +50,22 @@
 
 <div class="row text-center">
     <div class="col-md-6 mb-4">
-        <div class="card border-primary">
+        <div class="card border-danger">
             <div class="card-body">
-                <i class="fas fa-chalkboard-teacher fa-3x mb-3"></i>
-                <h5 class="card-title">For Professors</h5>
-                <p class="card-text">Organize classes and oversee attendance with ease.</p>
-                <button onclick="checkAccess('professor')" class="btn btn-outline-primary" role="button">Professor Dashboard</button>
+                <i class="fas fa-user-shield fa-3x mb-3"></i>
+                <h5 class="card-title">管理员</h5>
+                <p class="card-text">管理系统设置和用户权限。</p>
+                <button onclick="checkAccess('admin')" class="btn btn-outline-danger" role="button">管理员工作台</button>
             </div>
         </div>
     </div>
-
     <div class="col-md-6 mb-4">
         <div class="card border-primary">
             <div class="card-body">
-                <i class="fas fa-user-graduate fa-3x mb-3"></i>
-                <h5 class="card-title">For Students</h5>
-                <p class="card-text">Track your attendance and keep your profile up to date effortlessly.</p>
-                <button onclick="checkAccess('student')" class="btn btn-outline-primary" role="button">Student Dashboard</button>
+                <i class="fas fa-chalkboard-teacher fa-3x mb-3"></i>
+                <h5 class="card-title">老师们</h5>
+                <p class="card-text">轻松组织课程并监督出勤。</p>
+                <button onclick="checkAccess('professor')" class="btn btn-outline-primary" role="button">老师工作台</button>
             </div>
         </div>
     </div>
@@ -77,38 +77,55 @@
     <div class="modal-dialog" role="document">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title">Access Denied</h5>
+          <h5 class="modal-title">拒绝访问</h5>
           <button type="button" class="close" data-dismiss="modal" aria-label="Close">
             <span aria-hidden="true">&times;</span>
           </button>
         </div>
         <div class="modal-body">
-          <p>You do not have access to this dashboard.</p>
+          <p>你没有访问的权限。</p>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">关闭</button>
         </div>
       </div>
     </div>
   </div>
 
 
-<script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"></script>
-<script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script>
+<script src="{% static 'js/jquery-3.3.1.slim.min.js' %}"></script>
+<script src="{% static 'js/popper.min.js' %}"></script>
+<script src="{% static 'js/bootstrap.min.js' %}"></script>
 
 <script>
-    var userRole = "{{ role }}";
+// 后端传递的当前用户角色（仅admin/professor二选一）
+var userRole = "{{ role }}";
 
-    function checkAccess(requiredRole) {
-        if (userRole !== requiredRole) {
-            // Show access denied modal
-            $('#accessDeniedModal').modal('show');
-        } else {
-            // Redirect to the appropriate dashboard
-            window.location.href = requiredRole === 'professor' ? '{% url 'professor_dashboard' %}' : '{% url 'student_dashboard' %}';
-        }
+/**
+ * 权限校验函数
+ * @param {string} requiredRole - 访问所需角色（仅支持admin/professor）
+ */
+function checkAccess(requiredRole) {
+    // 仅允许admin/professor作为目标角色（防传错）
+    const validRoles = ['admin', 'professor'];
+    if (!validRoles.includes(requiredRole)) {
+        alert('无效的目标角色！仅支持管理员/教师');
+        return;
     }
+
+    // 1. 角色不匹配 → 弹出访问拒绝模态框
+    if (userRole !== requiredRole) {
+        $('#accessDeniedModal').modal('show');
+    } 
+    // 2. 角色匹配 → 跳对应仪表盘
+    else {
+        // Django反向解析：管理员仪表盘 / 教师仪表盘
+        const targetUrl = requiredRole === 'admin' 
+            ? "{% url 'admin_dashboard' %}"  // 管理员仪表盘路由
+            : "{% url 'professor_dashboard' %}";  // 教师仪表盘路由
+        window.location.href = targetUrl;
+    }
+}
 
 </script>
 </body>

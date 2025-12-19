@@ -17,13 +17,15 @@ VALIDATE_CODE_KEY = os.getenv('VALIDATE_CODE_KEY')
 DELETE_CODES_FUNC = os.getenv('DELETE_CODES')
 DELETE_CODES_KEY = os.getenv('DELETE_CODES_KEY')
 
-
+AZURE_FUNCTION_URL = os.getenv('GENERATE_CODE')
+DELETE_CODE_FUNC = os.getenv('DELETE_CODES')
+VALIDATE_CODE_FUNC = os.getenv('VALIDATE_CODE')
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Used for a default title
-APP_NAME = 'Snappy'   # Add
+APP_NAME = '签到考勤记录'   # Add
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv('SECRET_KEY')
@@ -32,11 +34,15 @@ SECRET_KEY = os.getenv('SECRET_KEY')
 DEBUG = True
 
 # ADD YOUR SELECTED HOST
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*']
 
 # Application definition
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'mysite',
+    'captcha',
+    'simpleui',
+    #'django.contrib.admin',
+    'home.adminsite.Adminconfg',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -58,6 +64,7 @@ CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
 CRISPY_TEMPLATE_PACK = "bootstrap5"
 
 TAGGIT_CASE_INSENSITIVE = True
+
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -100,14 +107,11 @@ WSGI_APPLICATION = 'mysite.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'DUDB_3',
-        'USER': 'DUDB_3',
-        'PASSWORD':  os.getenv('DB_PASSWORD'),
-        'HOST': os.getenv('DB_URL'),
+        'NAME': 'qiandao',
+        'USER': 'root',
+        'PASSWORD': 'root',
+        'HOST': 'localhost',
         'PORT': '3306',
-        'OPTIONS': {
-            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
-        },
     }
 }
 
@@ -134,9 +138,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/4.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'zh-hans'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/shanghai'
 
 USE_I18N = True
 
@@ -149,6 +153,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
 STATIC_URL = '/static/'
+# 取消注释并修改为指向stati目录
+STATICFILES_DIRS = [
+    os.path.join(BASE_DIR, 'mysite\home\static'),
+]
 
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'   # Add
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
@@ -179,8 +187,13 @@ AUTHENTICATION_BACKENDS = (
     'django.contrib.auth.backends.ModelBackend',
 )
 
-LOGOUT_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = '/login/'
 LOGIN_REDIRECT_URL = '/'
+
+#字母验证码
+CAPTCHA_IMAGE_SIZE = (80, 45)   # 设置 captcha 图片大小
+CAPTCHA_LENGTH = 4   # 字符个数
+CAPTCHA_TIMEOUT = 1   # 超时(minutes)
 
 # Don't set default LOGIN_URL - let django.contrib.auth set it when it is loaded
 # LOGIN_URL = '/accounts/login'
@@ -217,9 +230,13 @@ if (len(sys.argv) >= 2 and sys.argv[1] == 'runserver'):
 # REMOVE '#' BELOW BEFORE DEPLOYING
 
 CSRF_COOKIE_DOMAIN = 'snappy-attendance.azurewebsites.net'
-CSRF_TRUSTED_ORIGINS = ['https://*.azurewebsites.net']
+CSRF_TRUSTED_ORIGINS = ["http://localhost:8000","http://127.0.0.1:8000"]
 
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 
 CSRF_COOKIE_SAMESITE = 'None'
+SIMPLEUI_LOGO='https://p0.ssl.qhimgs1.com/t0118c0d4edc9da0cbe.png'
+# AZURE_FUNCTION_URL = None  # "https://your-function.azurewebsites.net/api/generate"
+# DELETE_CODE_FUNC = None    # "https://your-function.azurewebsites.net/api/delete"
+# USE_MOCK_DATA = True  # 设置为 True 以使用模拟数据，False 以使用实际 Azure Function

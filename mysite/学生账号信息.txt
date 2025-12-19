@@ -1,0 +1,13 @@
+学生账号信息表
+==================================================
+
+序号	姓名	用户名	密码	邮箱
+--------------------------------------------------
+1	黄彦嘉	student001	123456	student001@school.edu
+2	颜欣悦	student002	123456	student002@school.edu
+3	李俊辰	student003	123456	student003@school.edu
+4	麻玉泽	student004	123456	student004@school.edu
+5	杨欣宇	student005	123456	student005@school.edu
+6	农翔麟	student006	123456	student006@school.edu
+7	潘岳盛	student007	123456	student007@school.edu
+8	赵浩然	student008	123456	student008@school.edu
