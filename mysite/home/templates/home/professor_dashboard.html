@@ -543,48 +543,18 @@
     <script src="{% static 'js/popper.min.js' %}"></script>
     <script src="{% static 'js/bootstrap.min.js' %}"></script>
     <script>
-    (function(){
-      function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== '') {
-          const cookies = document.cookie.split(';');
-          for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === (name + '=')) {
-              cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-              break;
-            }
-          }
-        }
-        return cookieValue;
-      }
-
+    document.addEventListener('DOMContentLoaded', function() {
+      // 获取导出按钮
       const exportAllBtn = document.getElementById('export_all_btn');
-
-      function buildExportUrl(extraParams = {}){
-        const params = new URLSearchParams(window.location.search);
-        // 合并额外参数（如 session_ids）
-        Object.keys(extraParams).forEach(k => {
-          const v = extraParams[k];
-          if(Array.isArray(v)){
-            v.forEach(item => params.append(k, item));
-          } else if(v !== undefined && v !== null && v !== ''){
-            params.set(k, v);
-          }
-        });
-        const url = '{% url "export_excel" %}';
-        return url + (params.toString() ? ('?' + params.toString()) : '');
-      }
-
-      // 导出所选功能已移除，保留导出全部按钮
-
-      if(exportAllBtn){
-        exportAllBtn.addEventListener('click', function(){
-          const href = buildExportUrl();
-          window.location.href = href;
+      
+      // 为导出按钮添加点击事件
+      if(exportAllBtn) {
+        exportAllBtn.addEventListener('click', function() {
+          // 跳转到 fee_calculation 页面
+          window.location.href = "{% url 'fee_calculation' %}";
         });
       }
-    })();
+    });
     </script>
   </body>
 </html>

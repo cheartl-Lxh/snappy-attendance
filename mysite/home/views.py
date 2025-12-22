@@ -275,7 +275,7 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                             try:
                                 sel_student = Student.objects.get(id=student_id)
                                 # 查找该学生在本课程相关会话，支持按日期范围筛选
-                                sessions = Session.objects.filter(course=selected_course).order_by('-date')
+                                sessions = Session.objects.filter(course=selected_course).order_by('-date', '-session_number')
                                 if start_date and end_date:
                                     sessions = sessions.filter(date__range=[start_date, end_date])
                                 student_details = []
@@ -312,7 +312,7 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                         context["attendance_records"] = attendance_records
                         
                         # 获取该课程的所有会话（用于补录）
-                        sessions = Session.objects.filter(course=selected_course).order_by('-date')
+                        sessions = Session.objects.filter(course=selected_course).order_by('-date', '-session_number')
                         context["sessions"] = sessions
                         # 为补录下拉准备单独列表（最多200条）
                         context['sessions_for_select'] = sessions[:200]

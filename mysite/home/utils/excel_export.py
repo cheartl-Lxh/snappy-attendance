@@ -151,7 +151,7 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
         except Exception:
             hours = None
         if hours is None:
-            hours = 1
+            hours = 2
 
         row = {
             '课程名称': session.course.course_name,
@@ -198,7 +198,7 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
 
         for record in session.attendance_records.select_related('student'):
             ts = getattr(record, 'timestamp', None) or getattr(record, 'date', None)
-            student_id_val = record.student.id if user_is_admin else ''
+            student_id_val = len(detailed_data) + 1  # 使用当前记录数作为序号
             # 计算该学生在本会话的个人费用：优先使用 Attendance.calculated_fee
             try:
                 attended = record.status in ['present', 'late']
@@ -265,7 +265,7 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
             for k, v in list(r.items()):
                 r[k] = _sanitize_value(k, v)
 
-        df = pd.DataFrame(data)
+    df = pd.DataFrame(data)
     if df.empty:
         df = pd.DataFrame({'提示': ['没有找到符合条件的记录']})
 
@@ -298,28 +298,40 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
         except Exception:
             pass
 
-        if include_per_session and detailed_data:
+        # 修改详细签到记录 - 按学生汇总
+        if detailed_data:
+            # 创建DataFrame
             detailed_df = pd.DataFrame(detailed_data)
-            detailed_df.to_excel(writer, sheet_name='详细签到记录', index=False)
-            # 在详细签到记录表尾添加总计（学生个人费用之和）
-            try:
-                ws = writer.sheets.get('详细签到记录')
-                if ws is not None and '学生个人费用(元)' in list(detailed_df.columns):
-                    total_val = float(detailed_df['学生个人费用(元)'].sum())
-                    total_row = ws.max_row + 1
-                    # 在第一列写入标签，在费用列写入数值
-                    ws.cell(row=total_row, column=1).value = '总计'
-                    fee_col_idx = list(detailed_df.columns).index('学生个人费用(元)') + 1
-                    cell = ws.cell(row=total_row, column=fee_col_idx)
-                    cell.value = total_val
-                    cell.number_format = '#,##0.00'
-                    # 加粗总计行标签与数值
-                    from openpyxl.styles import Font
-                    bold = Font(bold=True)
-                    ws.cell(row=total_row, column=1).font = bold
-                    cell.font = bold
-            except Exception:
-                pass
+            
+            # 按学生姓名分组，计算总费用和出勤次数
+            summary_df = detailed_df.groupby('学生姓名').agg({
+                '学生学号': 'first',  # 保留第一个学号
+                '学生个人费用(元)': 'sum',  # 总费用
+                '学生姓名': 'count'  # 出勤次数
+            }).rename(columns={
+                '学生姓名': '出勤次数'
+            }).reset_index()
+            
+            # 重命名列
+            summary_df = summary_df[['学生学号', '学生姓名', '出勤次数', '学生个人费用(元)']]
+            
+            # 导出到Excel
+            summary_df.to_excel(writer, sheet_name='详细签到记录', index=False)
+            
+            # 添加总计行
+            ws = writer.sheets.get('详细签到记录')
+            if ws is not None:
+                total_row = ws.max_row + 1
+                ws.cell(row=total_row, column=1).value = '总计'
+                fee_col_idx = list(summary_df.columns).index('学生个人费用(元)') + 1
+                cell = ws.cell(row=total_row, column=fee_col_idx)
+                cell.value = float(summary_df['学生个人费用(元)'].sum())
+                cell.number_format = '#,##0.00'
+                # 加粗总计行
+                from openpyxl.styles import Font
+                bold = Font(bold=True)
+                ws.cell(row=total_row, column=1).font = bold
+                cell.font = bold
 
         if include_per_session:
             for sid, rows in per_session_data.items():
@@ -429,9 +441,9 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
                     })
 
                 if share_rows:
-                    pd.DataFrame(share_rows).to_excel(writer, sheet_name='学生分摊', index=False)
+                    pd.DataFrame(share_rows).to_excel(writer, sheet_name='学生费用', index=False)
                 else:
-                    pd.DataFrame([{'提示': '未找到学生分摊记录（或学生未出勤）'}]).to_excel(writer, sheet_name='学生分摊', index=False)
+                    pd.DataFrame([{'提示': '未找到学生分摊记录（或学生未出勤）'}]).to_excel(writer, sheet_name='学生费用', index=False)
             except Exception:
                 pass
 
@@ -459,7 +471,7 @@ def export_full_report(queryset=None, course_id=None, start_date=None, end_date=
             pass
 
         try:
-            _apply_column_formats(writer, '学生分摊', {
+            _apply_column_formats(writer, '学生费用', {
                 '会话总费用': '#,##0.00',
                 '学生个人费用(元)': '#,##0.00',
             })
@@ -541,4 +553,3 @@ def export_student_fee_summary(student_id, course_id=None, start_date=None, end_
         from ..utils.excel_export import export_full_report
     return export_full_report(course_id=course_id, start_date=start_date, end_date=end_date,
                               student_id=student_id, include_student_share=True, user_is_admin=True)
-    
