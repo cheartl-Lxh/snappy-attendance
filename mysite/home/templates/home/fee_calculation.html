@@ -1,109 +1,77 @@
-<!-- mysite/templates/home/fee_calculation.html -->
 {% load static %}
-
 <!DOCTYPE html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>课时费计算</title>
+    <title>课次计费管理 - {{ settings.APP_NAME }}</title>
     <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}" />
     <link rel="stylesheet" href="{% static 'css/all.css' %}" />
+    <link rel="stylesheet" href="{% static 'styles.css' %}" />
   </head>
-  <body>
+  <body class="bg-light">
     {% include 'home/navbar.html' %}
 
     <div class="container mt-4">
-      <h2>课时费计算</h2>
+      <h2 class="text-primary mb-4">课次费用重算与核对</h2>
 
       {% if messages %}
-      <div class="messages">
         {% for message in messages %}
-        <div
-          class="alert alert-{{ message.tags }} alert-dismissible fade show"
-          role="alert"
-        >
+        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
           {{ message }}
-          <button
-            type="button"
-            class="btn-close"
-            data-bs-dismiss="alert"
-            aria-label="Close"
-          ></button>
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
         {% endfor %}
-      </div>
       {% endif %}
 
-      <div class="row">
+      <div class="row g-4">
         <div class="col-md-6">
-          <div class="card">
-            <div class="card-header">
-              <h5>计算课时费</h5>
-            </div>
+          <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white"><h5 class="mb-0">重算课次费用</h5></div>
             <div class="card-body">
               <form method="post">
                 {% csrf_token %}
                 <div class="mb-3">
                   <label class="form-label">选择课程</label>
-                  <select
-                    class="form-select"
-                    name="course_id"
-                    id="courseSelect"
-                  >
+                  <select class="form-select" name="course_id" id="courseSelect">
                     <option value="">-- 选择课程 --</option>
                     {% for course in courses %}
-                    <option value="{{ course.id }}">
-                      {{ course.course_name }}
-                    </option>
+                    <option value="{{ course.id }}">{{ course.course_name }}</option>
                     {% endfor %}
                   </select>
                 </div>
-
                 <div class="mb-3">
                   <label class="form-label">选择具体课次（可选）</label>
-                  <select
-                    class="form-select"
-                    name="session_id"
-                    id="sessionSelect"
-                  >
-                    <option value="">-- 计算整个课程 --</option>
+                  <select class="form-select" name="session_id" id="sessionSelect">
+                    <option value="">-- 重算所选课程全部课次 --</option>
                     {% for session in sessions %}
-                    <option value="{{ session.id }}">
-                      第{{ session.session_number }}次课 - {{ session.date }}
-                    </option>
+                    <option value="{{ session.id }}">{{ session.course.course_name }} - 第{{ session.session_number }}次课 ({{ session.date|date:"Y-m-d" }})</option>
                     {% endfor %}
                   </select>
                 </div>
-
-                <button type="submit" class="btn btn-primary">
-                  计算课时费
-                </button>
-                <a
-                  href="{% url 'export_excel' %}?course_id="
-                  id="exportLink"
-                  class="btn btn-success ms-2"
-                >
-                  <i class="bi bi-download"></i> 导出Excel
-                </a>
+                <div class="form-check mb-3">
+                  <input class="form-check-input" type="checkbox" name="force_recompute_tier" value="1" id="force_tier">
+                  <label class="form-check-label text-muted small" for="force_tier">
+                    按当前最新报名人数与单价重新定档（默认保留课次历史快照单价，不追溯）
+                  </label>
+                </div>
+                <div class="d-flex gap-2">
+                  <button type="submit" class="btn btn-primary"><i class="fas fa-calculator me-1"></i> 执行重算</button>
+                  <a href="{% url 'export_excel' %}" id="exportLink" class="btn btn-success"><i class="fas fa-file-excel me-1"></i> 导出Excel</a>
+                  <a href="{% url 'monthly_bills' %}" class="btn btn-info text-white">月度账单</a>
+                </div>
               </form>
             </div>
           </div>
         </div>
 
         <div class="col-md-6">
-          <div class="card">
-            <div class="card-header">
-              <h5>费率规则说明</h5>
-            </div>
+          <div class="card shadow-sm">
+            <div class="card-header bg-info text-white"><h5 class="mb-0">人数档位单价说明（元/人/节）</h5></div>
             <div class="card-body">
-              <table class="table">
+              <table class="table table-sm table-hover">
                 <thead>
-                  <tr>
-                    <th>课程</th>
-                    <th>人数范围</th>
-                    <th>费率(元/小时)</th>
-                  </tr>
+                  <tr><th>课程</th><th>人数范围</th><th>单价(元/人/节)</th><th>生效日期</th></tr>
                 </thead>
                 <tbody>
                   {% for course in courses %}
@@ -111,58 +79,41 @@
                     <tr>
                       <td>{{ course.course_name }}</td>
                       <td>{{ rule.min_students }} - {{ rule.max_students }}人</td>
-                      <td>¥{{ rule.rate_per_hour }}</td>
+                      <td>¥{{ rule.price_per_student }}</td>
+                      <td>{{ rule.effective_from|date:"Y-m-d" }}</td>
                     </tr>
                     {% endfor %}
                   {% empty %}
-                  <tr>
-                    <td colspan="3" class="text-muted">暂无费率规则</td>
-                  </tr>
+                  <tr><td colspan="4" class="text-center text-muted">暂无规则</td></tr>
                   {% endfor %}
                 </tbody>
               </table>
-              <a
-                href="{% url 'rate_rules' %}"
-                class="btn btn-outline-primary btn-sm"
-              >
-                管理费率规则
-              </a>
-              
+              {% if role == 'admin' %}
+              <a href="{% url 'rate_rules' %}" class="btn btn-sm btn-outline-info">管理单价规则</a>
+              {% endif %}
             </div>
-            （仅管理员可以访问费率规则管理。如需更改费率，请联系管理员。）
           </div>
         </div>
       </div>
 
-      <!-- 课次列表 -->
-      <div class="card mt-4">
-        <div class="card-header">
-          <h5>课程列表</h5>
-        </div>
-        <div class="card-body">
-          <table class="table">
+      <div class="card mt-4 shadow-sm mb-5">
+        <div class="card-header bg-secondary text-white"><h5 class="mb-0">课次计费列表</h5></div>
+        <div class="card-body p-0">
+          <table class="table table-hover mb-0">
             <thead>
-              <tr>
-                <th>课程名称</th>
-                <th>课次</th>
-                <th>上课日期</th>
-                <th>操作</th>
-              </tr>
+              <tr><th>课程名称</th><th>课次</th><th>上课日期</th><th>定档人数</th><th>单价</th><th>计费签到</th><th>本节总额</th><th>操作</th></tr>
             </thead>
             <tbody>
               {% for session in sessions %}
               <tr>
                 <td>{{ session.course.course_name }}</td>
                 <td>第{{ session.session_number }}次课</td>
-                <td>{{ session.date }}</td>
-                <td>
-                  <a
-                    href="{% url 'export_attendance_detail' session.id %}"
-                    class="btn btn-sm btn-outline-info"
-                  >
-                    导出签到表
-                  </a>
-                </td>
+                <td>{{ session.date|date:"Y-m-d" }}</td>
+                <td>{% if session.fee_calculation %}{{ session.fee_calculation.enrolled_count }}人{% else %}-{% endif %}</td>
+                <td>{% if session.fee_calculation %}¥{{ session.fee_calculation.applicable_rate|floatformat:2 }}{% else %}-{% endif %}</td>
+                <td>{% if session.fee_calculation %}{{ session.fee_calculation.attendance_count }}人{% else %}-{% endif %}</td>
+                <td><strong>{% if session.fee_calculation %}¥{{ session.fee_calculation.calculated_fee|floatformat:2 }}{% else %}¥0.00{% endif %}</strong></td>
+                <td><a href="{% url 'export_attendance_detail' session.id %}" class="btn btn-sm btn-outline-info">导出签到表</a></td>
               </tr>
               {% endfor %}
             </tbody>
@@ -172,21 +123,11 @@
     </div>
 
     <script>
-      // 动态更新导出链接
-      document
-        .getElementById("courseSelect")
-        .addEventListener("change", function () {
-          const courseId = this.value;
-          const exportLink = document.getElementById("exportLink");
-
-          if (courseId) {
-            exportLink.href = "{% url 'export_excel' %}?course_id=" + courseId;
-          } else {
-            exportLink.href = "{% url 'export_excel' %}";
-          }
-        });
+      document.getElementById("courseSelect")?.addEventListener("change", function () {
+        const exportLink = document.getElementById("exportLink");
+        exportLink.href = this.value ? "{% url 'export_excel' %}?course_id=" + this.value : "{% url 'export_excel' %}";
+      });
     </script>
-    
     <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
   </body>
 </html>

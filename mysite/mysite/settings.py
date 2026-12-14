@@ -1,40 +1,46 @@
 
 import os
+from pathlib import Path
 from dotenv import load_dotenv
-
-# Load environment variables
-load_dotenv()
-
-# Code generation function
-GENERATE_CODE_FUNC = os.getenv('GENERATE_CODE')
-GENERATE_CODE_KEY = os.getenv('GENERATE_CODE_KEY')
-
-# Code validation function
-VALIDATE_CODE_FUNC = os.getenv('VALIDATE_CODE')
-VALIDATE_CODE_KEY = os.getenv('VALIDATE_CODE_KEY')
-
-# Delete codes function
-DELETE_CODES_FUNC = os.getenv('DELETE_CODES')
-DELETE_CODES_KEY = os.getenv('DELETE_CODES_KEY')
-
-AZURE_FUNCTION_URL = os.getenv('GENERATE_CODE')
-DELETE_CODE_FUNC = os.getenv('DELETE_CODES')
-VALIDATE_CODE_FUNC = os.getenv('VALIDATE_CODE')
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(BASE_DIR)
+
+# Load environment variables from repo root or mysite/.env
+load_dotenv(os.path.join(REPO_ROOT, '.env'))
+load_dotenv(os.path.join(BASE_DIR, '.env'))
+
+# Data directory for SQLite / persistent local files (supports packaged desktop mode)
+DATA_DIR = Path(os.getenv('SNAPPY_DATA_DIR') or BASE_DIR)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+# Runtime mode: 'local' (default for desktop/dev) or 'cloud'
+APP_MODE = os.getenv('APP_MODE', 'local').strip().lower()
 
 # Used for a default title
-APP_NAME = '签到考勤记录'   # Add
+APP_NAME = os.getenv('APP_NAME', '学生签到计费管理系统')
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv('SECRET_KEY')
+SECRET_KEY = os.getenv('SECRET_KEY') or 'django-insecure-local-dev-key-change-in-production'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+_debug_env = os.getenv('DEBUG')
+if _debug_env is not None:
+    DEBUG = _debug_env.strip().lower() == 'true'
+else:
+    DEBUG = APP_MODE != 'cloud'
 
-# ADD YOUR SELECTED HOST
-ALLOWED_HOSTS = ['*']
+# Hosts allowed to serve the app
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+for _env_key in ('ALLOWED_HOST', 'ALLOWED_HOSTS'):
+    _raw_hosts = os.getenv(_env_key, '')
+    for _h in _raw_hosts.split(','):
+        _h = _h.strip()
+        if _h and _h not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(_h)
+if os.getenv('ALLOW_ALL_HOSTS', '').strip().lower() == 'true':
+    ALLOWED_HOSTS.append('*')
 
 # Application definition
 INSTALLED_APPS = [
@@ -102,18 +108,46 @@ TEMPLATES = [
 WSGI_APPLICATION = 'mysite.wsgi.application'
 
 
-# Database
-# https://docs.djangoproject.com/en/4.2/ref/settings/#databases
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'qiandao',
-        'USER': 'root',
-        'PASSWORD': 'root',
-        'HOST': 'localhost',
-        'PORT': '3306',
+# Database: defaults to SQLite in DATA_DIR for zero-config local use;
+# set DB_ENGINE=mysql or DB_ENGINE=postgresql in cloud/Docker environments.
+DB_ENGINE = os.getenv('DB_ENGINE', 'sqlite').strip().lower()
+
+if DB_ENGINE == 'mysql':
+    try:
+        import MySQLdb  # noqa: F401
+    except ImportError:
+        import pymysql
+        pymysql.install_as_MySQLdb()
+
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.mysql',
+            'NAME': os.getenv('DB_NAME', 'qiandao'),
+            'USER': os.getenv('DB_USER', 'root'),
+            'PASSWORD': os.getenv('DB_PASSWORD', ''),
+            'HOST': os.getenv('DB_HOST', 'localhost'),
+            'PORT': os.getenv('DB_PORT', '3306'),
+            'OPTIONS': {'charset': 'utf8mb4'},
+        }
     }
-}
+elif DB_ENGINE in ('postgres', 'postgresql'):
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.getenv('DB_NAME', 'snappy_attendance'),
+            'USER': os.getenv('DB_USER', 'postgres'),
+            'PASSWORD': os.getenv('DB_PASSWORD', ''),
+            'HOST': os.getenv('DB_HOST', 'localhost'),
+            'PORT': os.getenv('DB_PORT', '5432'),
+        }
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': str(DATA_DIR / 'db.sqlite3'),
+        }
+    }
 
 
 # Password validation
@@ -140,7 +174,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'zh-hans'
 
-TIME_ZONE = 'Asia/shanghai'
+TIME_ZONE = 'Asia/Shanghai'
 
 USE_I18N = True
 
@@ -153,12 +187,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
 STATIC_URL = '/static/'
-# 取消注释并修改为指向stati目录
-STATICFILES_DIRS = [
-    os.path.join(BASE_DIR, 'mysite\home\static'),
-]
+STATICFILES_DIRS = []
 
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'   # Add
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
 
@@ -169,34 +200,26 @@ REST_FRAMEWORK = {
     )
 }
 
-# Configure the social login
-try:
-    from . import github_settings
-    SOCIAL_AUTH_GITHUB_KEY = github_settings.SOCIAL_AUTH_GITHUB_KEY
-    SOCIAL_AUTH_GITHUB_SECRET = github_settings.SOCIAL_AUTH_GITHUB_SECRET
-except:
-    print('When you want to use social login, please see dj4e-samples/github_settings-dist.py')
+# Optional social login (only enabled when credentials are provided)
+SOCIAL_AUTH_GITHUB_KEY = os.getenv('SOCIAL_AUTH_GITHUB_KEY')
+SOCIAL_AUTH_GITHUB_SECRET = os.getenv('SOCIAL_AUTH_GITHUB_SECRET')
 
-# https://python-social-auth.readthedocs.io/en/latest/configuration/django.html#authentication-backends
-# https://simpleisbetterthancomplex.com/tutorial/2016/10/24/how-to-add-social-login-to-django.html
 AUTHENTICATION_BACKENDS = (
-    'social_core.backends.github.GithubOAuth2',
-    # 'social_core.backends.twitter.TwitterOAuth',
-    # 'social_core.backends.facebook.FacebookOAuth2',
-
+    ('social_core.backends.github.GithubOAuth2',)
+    if (SOCIAL_AUTH_GITHUB_KEY and SOCIAL_AUTH_GITHUB_SECRET)
+    else ()
+) + (
     'django.contrib.auth.backends.ModelBackend',
 )
 
+LOGIN_URL = '/login/'
 LOGOUT_REDIRECT_URL = '/login/'
 LOGIN_REDIRECT_URL = '/'
 
-#字母验证码
-CAPTCHA_IMAGE_SIZE = (80, 45)   # 设置 captcha 图片大小
-CAPTCHA_LENGTH = 4   # 字符个数
-CAPTCHA_TIMEOUT = 1   # 超时(minutes)
-
-# Don't set default LOGIN_URL - let django.contrib.auth set it when it is loaded
-# LOGIN_URL = '/accounts/login'
+# 字母验证码
+CAPTCHA_IMAGE_SIZE = (80, 45)
+CAPTCHA_LENGTH = 4
+CAPTCHA_TIMEOUT = 5
 
 # Needed for 3.2 and later
 # https://stackoverflow.com/questions/67783120/warning-auto-created-primary-key-used-when-not-defining-a-primary-key-type-by
@@ -229,14 +252,19 @@ if (len(sys.argv) >= 2 and sys.argv[1] == 'runserver'):
 
 # REMOVE '#' BELOW BEFORE DEPLOYING
 
-CSRF_COOKIE_DOMAIN = 'snappy-attendance.azurewebsites.net'
-CSRF_TRUSTED_ORIGINS = ["http://localhost:8000","http://127.0.0.1:8000"]
+CSRF_COOKIE_DOMAIN = os.getenv('CSRF_COOKIE_DOMAIN') or None
+CSRF_TRUSTED_ORIGINS = ['http://localhost:8000', 'http://127.0.0.1:8000']
+if extra_origins := os.getenv('CSRF_TRUSTED_ORIGINS'):
+    CSRF_TRUSTED_ORIGINS.extend([o.strip() for o in extra_origins.split(',') if o.strip()])
 
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE', 'False').strip().lower() == 'true'
+CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', 'False').strip().lower() == 'true'
+CSRF_COOKIE_SAMESITE = os.getenv('CSRF_COOKIE_SAMESITE', 'Lax')
 
-CSRF_COOKIE_SAMESITE = 'None'
-SIMPLEUI_LOGO='https://p0.ssl.qhimgs1.com/t0118c0d4edc9da0cbe.png'
-# AZURE_FUNCTION_URL = None  # "https://your-function.azurewebsites.net/api/generate"
-# DELETE_CODE_FUNC = None    # "https://your-function.azurewebsites.net/api/delete"
-# USE_MOCK_DATA = True  # 设置为 True 以使用模拟数据，False 以使用实际 Azure Function
+if os.getenv('USE_X_FORWARDED_PROTO', 'False').strip().lower() == 'true':
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    USE_X_FORWARDED_HOST = True
+
+SIMPLEUI_LOGO = '/static/images/班徽透明底.png'
+SIMPLEUI_HOME_INFO = False
+SIMPLEUI_ANALYSIS = False

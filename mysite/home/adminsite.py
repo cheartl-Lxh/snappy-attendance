@@ -7,4 +7,4 @@ class Adminsite(admin.AdminSite):
     index_title = '欢迎来到学生签到计费管理系统'
 
 class Adminconfg(AdminConfig):
-    default_site= 'home.adminsite.Adminsite'
+    default_site = 'home.adminsite.Adminsite'

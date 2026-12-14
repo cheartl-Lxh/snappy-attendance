@@ -1,0 +1,12 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.sqlite3
+*.xlsx
+.env
+.git/
+dist/
+build/
+mysite/staticfiles/
+mysite/db.sqlite3

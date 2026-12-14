@@ -2,43 +2,65 @@ from django.db import models
 from django.conf import settings
 from django.core.validators import MinLengthValidator
 from django.utils import timezone
-from datetime import datetime, date, time
+from datetime import date
+from decimal import Decimal
 
-# SessionManager：用于创建新课程会话的自定义管理器
+
 class SessionManager(models.Manager):
-    def create_new_session(self, course, date):
-        """
-        创建新课程会话
-        :param course: 关联的课程对象
-        :param date: 会话日期
-        :return: 新建的Session对象
-        """
-        # 计算下一个会话编号
-        last_session = Session.objects.filter(course=course).order_by('session_number').last()
+    def create_new_session(self, course, session_date, start_time=None, end_time=None, notes=''):
+        """创建新课程会话，自动递增同一课程的课次编号。"""
+        last_session = self.filter(course=course).order_by('session_number').last()
         next_session_number = last_session.session_number + 1 if last_session else 1
+        return self.create(
+            course=course,
+            date=session_date,
+            session_number=next_session_number,
+            start_time=start_time,
+            end_time=end_time,
+            notes=notes,
+        )
 
-        # 创建新的会话记录
-        session = self.create(course=course, date=date, session_number=next_session_number)
-        return session
 
-# Course：课程信息模型
 class Course(models.Model):
-    course_name = models.CharField(max_length=255, validators=[MinLengthValidator(2, "课程名称长度必须大于2个字符")],verbose_name="课程名称")
-    # semester = models.CharField(max_length=255, verbose_name="学期")
+    course_name = models.CharField(
+        max_length=255,
+        validators=[MinLengthValidator(2, "课程名称至少2个字符")],
+        verbose_name="课程名称",
+    )
     description = models.TextField(blank=True, null=True, verbose_name="课程描述")
 
     def __str__(self):
         return self.course_name
+
+    def active_regular_enrollment_count(self):
+        """当前有效正式报名人数（不含试听与已退班学生）。"""
+        return self.enrollments.filter(
+            enrollment_type='regular',
+            status='active',
+            student__status='active',
+        ).count()
+
     class Meta:
         verbose_name = "课程"
         verbose_name_plural = "课程列表"
 
-# CourseTimeSlot：课程时间段模型
+
 class CourseTimeSlot(models.Model):
-    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='time_slots', verbose_name="关联课程")
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name='time_slots',
+        verbose_name="关联课程",
+    )
     start_time = models.TimeField(verbose_name="开始时间")
     end_time = models.TimeField(verbose_name="结束时间")
-    slot_name = models.CharField(max_length=100, blank=True, null=True, verbose_name="时间段名称", help_text="如：第一节课、第二节课等")
+    slot_name = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        verbose_name="时间段名称",
+        help_text="如：第一节课、第二节课等",
+    )
     order = models.PositiveIntegerField(default=1, verbose_name="排序")
 
     class Meta:
@@ -52,292 +74,287 @@ class CourseTimeSlot(models.Model):
         return f"{self.course.course_name} - {name}"
 
 
-# Professor：教师信息模型
 class Professor(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name="关联用户")
-    name = models.CharField(max_length=255, validators=[MinLengthValidator(2, "姓名长度必须大于2个字符")], verbose_name="教师姓名")
-    courses = models.ManyToManyField(Course, related_name='professors', verbose_name="授课课程")
+    name = models.CharField(
+        max_length=255,
+        validators=[MinLengthValidator(2, "姓名至少2个字符")],
+        verbose_name="教师姓名",
+    )
+    courses = models.ManyToManyField(Course, related_name='professors', blank=True, verbose_name="授课课程")
 
     def __str__(self):
         return self.name
+
     class Meta:
         verbose_name = "教师"
         verbose_name_plural = "教师列表"
 
-# Student：学生信息模型
+
 class Student(models.Model):
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, verbose_name="关联用户")
-    name = models.CharField(max_length=255, validators=[MinLengthValidator(2, "姓名长度必须大于2个字符")], verbose_name="学生姓名")
-    courses = models.ManyToManyField(Course, related_name='students', verbose_name="所选课程")
+    STATUS_CHOICES = [
+        ('active', '在读'),
+        ('paused', '停课'),
+        ('quit', '退班'),
+    ]
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        verbose_name="关联用户",
+    )
+    student_no = models.CharField(
+        max_length=32,
+        unique=True,
+        null=True,
+        blank=True,
+        verbose_name="学号",
+    )
+    name = models.CharField(
+        max_length=255,
+        validators=[MinLengthValidator(2, "姓名至少2个字符")],
+        verbose_name="学生姓名",
+    )
+    phone = models.CharField(max_length=30, blank=True, default='', verbose_name="联系电话")
+    status = models.CharField(
+        max_length=16,
+        choices=STATUS_CHOICES,
+        default='active',
+        verbose_name="学生状态",
+    )
+    courses = models.ManyToManyField(
+        Course,
+        through='CourseEnrollment',
+        related_name='students',
+        verbose_name="所选课程",
+    )
+
+    def save(self, *args, **kwargs):
+        if self.student_no == '':
+            self.student_no = None
+        super().save(*args, **kwargs)
+        if not self.student_no:
+            self.student_no = f"S{self.pk:05d}"
+            Student.objects.filter(pk=self.pk).update(student_no=self.student_no)
 
     def __str__(self):
-        return self.name
+        return f"{self.name} ({self.student_no})" if self.student_no else self.name
+
     class Meta:
         verbose_name = "学生"
         verbose_name_plural = "学生列表"
 
-# Session：单节课程会话模型
-# 通过SessionManager管理器创建
-class Session(models.Model):
-    course = models.ForeignKey(Course, on_delete=models.CASCADE, verbose_name="关联课程")
-    session_number = models.IntegerField(default=1, verbose_name="会话编号")
-    date = models.DateField(default=date.today, verbose_name="会话日期")
-    # 可选：记录本次会话的开始/结束时间（用于按指定时间段计费）
-    start_time = models.TimeField(null=True, blank=True, verbose_name="会话开始时间")
-    end_time = models.TimeField(null=True, blank=True, verbose_name="会话结束时间")
-    
-    objects = SessionManager()  # 绑定自定义管理器
+
+class CourseEnrollment(models.Model):
+    ENROLLMENT_TYPE_CHOICES = [
+        ('regular', '正式报名'),
+        ('trial', '试听'),
+    ]
+    STATUS_CHOICES = [
+        ('active', '在读'),
+        ('withdrawn', '已退班'),
+    ]
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        related_name='enrollments',
+        verbose_name="学生",
+    )
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name='enrollments',
+        verbose_name="课程",
+    )
+    enrollment_type = models.CharField(
+        max_length=16,
+        choices=ENROLLMENT_TYPE_CHOICES,
+        default='regular',
+        verbose_name="报名类型",
+    )
+    status = models.CharField(
+        max_length=16,
+        choices=STATUS_CHOICES,
+        default='active',
+        verbose_name="在班状态",
+    )
+    joined_date = models.DateField(default=date.today, verbose_name="入班日期")
+    left_date = models.DateField(null=True, blank=True, verbose_name="退班日期")
+
+    class Meta:
+        verbose_name = "课程报名"
+        verbose_name_plural = "课程报名"
+        unique_together = [('student', 'course')]
 
     def __str__(self):
-        string_parts = [f"会话: {self.date} - {self.course.course_name}"]
+        return f"{self.student.name} -> {self.course.course_name} ({self.get_enrollment_type_display()})"
 
-        # 遍历关联的考勤记录
-        for record in self.attendance_records.all():
-            string_parts.append(f"{record.student.name} - {record.date} - {record.status}")
 
-        return '\n'.join(string_parts)
+class Session(models.Model):
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='sessions', verbose_name="关联课程")
+    session_number = models.IntegerField(default=1, verbose_name="会话编号")
+    date = models.DateField(default=date.today, verbose_name="会话日期")
+    start_time = models.TimeField(null=True, blank=True, verbose_name="会话开始时间")
+    end_time = models.TimeField(null=True, blank=True, verbose_name="会话结束时间")
+    notes = models.TextField(blank=True, default='', verbose_name="备注")
+
+    objects = SessionManager()
+
+    def __str__(self):
+        return f"{self.date} - {self.course.course_name} - 第{self.session_number}次课"
+
     class Meta:
-        ordering = ['-date']
+        ordering = ['-date', '-session_number']
+        verbose_name = "课次"
+        verbose_name_plural = "课次列表"
 
-# Attendance：考勤记录模型
-# 记录特定学生在特定日期的考勤状态
+
 class Attendance(models.Model):
+    STATUS_CHOICES = [
+        ('present', '已签到'),
+        ('late', '迟到'),
+        ('absent', '缺席'),
+        ('leave', '请假'),
+    ]
+    SOURCE_CHOICES = [
+        ('manual', '手工录入'),
+        ('makeup', '补录'),
+    ]
+
     student = models.ForeignKey(Student, on_delete=models.CASCADE, verbose_name="关联学生")
     date = models.DateField(default=date.today, verbose_name="考勤日期")
     timestamp = models.DateTimeField(default=timezone.now, verbose_name="签到时间戳")
-    session = models.ForeignKey(Session, on_delete=models.CASCADE, null=True, related_name='attendance_records', verbose_name="关联会话")
-    status = models.CharField(
-        max_length=10, 
-        choices=[('present', '已签到'), ('late', '迟到'), ('absent', '缺席')], 
-        default='absent',
-        verbose_name="考勤状态"
+    session = models.ForeignKey(
+        Session,
+        on_delete=models.CASCADE,
+        null=True,
+        related_name='attendance_records',
+        verbose_name="关联会话",
     )
-    # 单个学生在该次会话的费用分摊（可为空，方便回填）
-    calculated_fee = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name="学生分摊费用")
+    status = models.CharField(
+        max_length=10,
+        choices=STATUS_CHOICES,
+        default='absent',
+        verbose_name="考勤状态",
+    )
+    is_trial = models.BooleanField(default=False, verbose_name="是否试听")
+    source = models.CharField(
+        max_length=16,
+        choices=SOURCE_CHOICES,
+        default='manual',
+        verbose_name="记录来源",
+    )
+    unit_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="适用单价(元/人/节)",
+    )
+    calculated_fee = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="学生应交费用(元)",
+    )
+
+    class Meta:
+        verbose_name = "考勤记录"
+        verbose_name_plural = "考勤记录"
+        constraints = [
+            models.UniqueConstraint(
+                fields=['student', 'session'],
+                condition=models.Q(session__isnull=False),
+                name='uniq_student_session_attendance',
+            )
+        ]
 
     def __str__(self):
-        return f"{self.student.name} - {self.timestamp} - {self.status}"
+        return f"{self.student.name} - {self.date} - {self.status}"
+
 
 class AttendanceRateRule(models.Model):
-    """人数-费率浮动规则配置"""
+    """班级人数档位-单价规则（元/人/节）"""
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='rate_rules', verbose_name="关联课程")
     min_students = models.IntegerField(verbose_name="最低人数")
     max_students = models.IntegerField(verbose_name="最高人数")
-    rate_per_hour = models.DecimalField(
-        max_digits=10, 
-        decimal_places=2, 
-        verbose_name="课时费率（元/小时）"
+    price_per_student = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="单人单价（元/人/节）",
     )
+    # 兼容旧代码/测试的字段镜像，save() 时自动与 price_per_student 对齐
+    rate_per_hour = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="兼容单价字段",
+    )
+    effective_from = models.DateField(default=date(2000, 1, 1), verbose_name="生效日期")
+    effective_to = models.DateField(null=True, blank=True, verbose_name="失效日期")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="创建时间")
-    
+
+    def save(self, *args, **kwargs):
+        if (self.price_per_student is None or self.price_per_student == Decimal('0.00')) and self.rate_per_hour is not None:
+            self.price_per_student = self.rate_per_hour
+        if self.rate_per_hour is None or self.rate_per_hour != self.price_per_student:
+            self.rate_per_hour = self.price_per_student
+        super().save(*args, **kwargs)
+
     class Meta:
-        verbose_name = "人数-费率规则"
-        verbose_name_plural = "人数-费率规则"
-        ordering = ['min_students']
+        verbose_name = "人数-单价规则"
+        verbose_name_plural = "人数-单价规则"
+        ordering = ['min_students', '-effective_from']
         constraints = [
             models.CheckConstraint(
                 check=models.Q(max_students__gte=models.F('min_students')),
-                name='max_gte_min'  # 约束名称：最高人数≥最低人数
+                name='max_gte_min',
             )
         ]
-    
+
     def __str__(self):
-        return f"{self.course.course_name}: {self.min_students}-{self.max_students}人 -> ¥{self.rate_per_hour}/课时"
+        return f"{self.course.course_name}: {self.min_students}-{self.max_students}人 -> ¥{self.price_per_student}/人/节"
+
 
 class SessionFee(models.Model):
-    """课时费计算结果存储"""
+    """单次课计费快照（定档人数 + 单价 + 当节总费用）"""
     session = models.OneToOneField(
-        Session, 
+        Session,
         on_delete=models.CASCADE,
         related_name='fee_calculation',
-        verbose_name="关联会话"
+        verbose_name="关联会话",
     )
-    attendance_count = models.IntegerField(verbose_name="实际出勤人数")
+    enrolled_count = models.IntegerField(default=0, verbose_name="定档报名人数")
+    attendance_count = models.IntegerField(default=0, verbose_name="计费签到人数")
     applicable_rate = models.DecimalField(
-        max_digits=10, 
+        max_digits=10,
         decimal_places=2,
-        verbose_name="适用费率"
+        default=Decimal('0.00'),
+        verbose_name="单人单价(元/人/节)",
     )
     calculated_fee = models.DecimalField(
-        max_digits=10, 
+        max_digits=10,
         decimal_places=2,
-        verbose_name="计算课时费"
+        default=Decimal('0.00'),
+        verbose_name="本节总费用(元)",
     )
     calculation_time = models.DateTimeField(auto_now=True, verbose_name="计算时间")
     notes = models.TextField(blank=True, verbose_name="计算说明")
-    
+
+    class Meta:
+        verbose_name = "课次计费"
+        verbose_name_plural = "课次计费"
+
     def __str__(self):
-        return f"{self.session} - 课时费: ¥{self.calculated_fee}"
+        return f"{self.session} - ¥{self.calculated_fee}"
 
-# 为Session模型添加计算课时费的方法
-def calculate_session_fee(self):
-    """计算单次课程的课时费 - 按时间段统计签到人数并计算费用"""
-    from django.db.models import Count, Q
-    from decimal import Decimal
-    from datetime import datetime as dt  # 统一导入并使用别名
-    
-    # 如果会话指定了 start_time/end_time，则优先按该时间段计算
-    if getattr(self, 'start_time', None) and getattr(self, 'end_time', None):
-        # 按会话指定时间段计算
-        start_dt = dt.combine(self.date, self.start_time)
-        end_dt = dt.combine(self.date, self.end_time)
-        hours_in_slot = (end_dt - start_dt).total_seconds() / 3600
 
-        present_count = self.attendance_records.filter(
-            Q(status='present') | Q(status='late')
-        ).count()
+from .utils.fee_calculation import calculate_session_fee
 
-        # 选择适用费率
-        rate_rules = self.course.rate_rules.all().order_by('min_students')
-        applicable_rate = None
-        for rule in rate_rules:
-            if rule.min_students <= present_count <= rule.max_students:
-                applicable_rate = rule.rate_per_hour
-                break
-
-        if not applicable_rate:
-            if rate_rules.exists():
-                applicable_rate = rate_rules.last().rate_per_hour
-            else:
-                applicable_rate = Decimal('180')
-
-        calculated_fee = Decimal(present_count) * Decimal(applicable_rate) * Decimal(hours_in_slot)
-
-        SessionFee.objects.update_or_create(
-            session=self,
-            defaults={
-                'attendance_count': present_count,
-                'applicable_rate': applicable_rate,
-                'calculated_fee': calculated_fee,
-                'notes': f"会话时间: {self.start_time}-{self.end_time}, 人数: {present_count}, 费率: ¥{applicable_rate}/小时, 时长: {hours_in_slot}小时"
-            }
-        )
-
-        return float(calculated_fee)
-
-    # 获取该课程的时间段配置
-    time_slots = self.course.time_slots.all().order_by('start_time')
-    if not time_slots.exists():
-        # 如果没有配置时间段，使用原有逻辑（按总人数计算）
-        present_count = self.attendance_records.filter(
-            Q(status='present') | Q(status='late')
-        ).count()
-        
-        rate_rules = self.course.rate_rules.all().order_by('min_students')
-        applicable_rate = None
-        for rule in rate_rules:
-            if rule.min_students <= present_count <= rule.max_students:
-                applicable_rate = rule.rate_per_hour
-                break
-        
-        if not applicable_rate:
-            if rate_rules.exists():
-                applicable_rate = rate_rules.last().rate_per_hour
-            else:
-                applicable_rate = 180
-        
-        hours_per_session = 1
-        calculated_fee = Decimal(present_count) * Decimal(applicable_rate) * Decimal(hours_per_session)
-        
-        SessionFee.objects.update_or_create(
-            session=self,
-            defaults={
-                'attendance_count': present_count,
-                'applicable_rate': applicable_rate,
-                'calculated_fee': calculated_fee,
-                'notes': f"总人数: {present_count}, 费率: ¥{applicable_rate}/小时, 时长: {hours_per_session}小时"
-            }
-        )
-        
-        return float(calculated_fee)
-    
-    # 按时间段计算费用的逻辑
-    total_fee = 0
-    fee_details = []
-    
-    for slot in time_slots:
-        # 计算该时间段内的签到人数
-        # 注意：timestamp是UTC时间，我们需要将其转换为本地时间进行比较
-        slot_attendances = []
-        for attendance in self.attendance_records.filter(
-            Q(status='present') | Q(status='late')
-        ):
-            # 将UTC时间转换为本地时间（假设是东八区）
-            local_time = attendance.timestamp.astimezone(timezone.get_current_timezone()).time()
-            if slot.start_time <= local_time < slot.end_time:
-                slot_attendances.append(attendance)
-        
-        present_count = len(slot_attendances)
-        
-        if present_count == 0:
-            continue  # 该时间段无人签到，跳过
-        
-        # 获取适用的费率规则
-        rate_rules = self.course.rate_rules.all().order_by('min_students')
-        applicable_rate = None
-        for rule in rate_rules:
-            if rule.min_students <= present_count <= rule.max_students:
-                applicable_rate = rule.rate_per_hour
-                break
-        
-        if not applicable_rate:
-            if rate_rules.exists():
-                applicable_rate = rate_rules.last().rate_per_hour
-            else:
-                applicable_rate = 180
-        
-        # 计算该时间段的小时数
-        start_dt = dt.combine(self.date, slot.start_time)  # 使用dt别名
-        end_dt = dt.combine(self.date, slot.end_time)
-        hours_in_slot = (end_dt - start_dt).total_seconds() / 3600
-        
-        # 计算该时间段的费用
-        from decimal import Decimal
-        slot_fee = present_count * Decimal(applicable_rate) * Decimal(hours_in_slot)
-        total_fee += slot_fee
-        
-        fee_details.append(
-            f"{slot.slot_name or slot.start_time.strftime('%H:%M')}-{slot.end_time.strftime('%H:%M')}: "
-            f"{present_count}人 × ¥{applicable_rate}/小时 × {hours_in_slot}小时 = ¥{slot_fee:.2f}"
-        )
-    
-    # 如果没有时间段费用（所有时间段都无人签到），使用原有逻辑
-    if total_fee == 0:
-        present_count = self.attendance_records.filter(
-            Q(status='present') | Q(status='late')
-        ).count()
-        
-        if present_count > 0:
-            rate_rules = self.course.rate_rules.all().order_by('min_students')
-            applicable_rate = None
-            for rule in rate_rules:
-                if rule.min_students <= present_count <= rule.max_students:
-                    applicable_rate = rule.rate_per_hour
-                    break
-            
-            if not applicable_rate:
-                if rate_rules.exists():
-                    applicable_rate = rate_rules.last().rate_per_hour
-                else:
-                    applicable_rate = 180
-            
-            hours_per_session = 1
-            total_fee = present_count * applicable_rate * hours_per_session
-            fee_details = [f"总人数: {present_count}, 费率: ¥{applicable_rate}/小时, 时长: {hours_per_session}小时"]
-    
-    # 保存计算结果
-    notes = "; ".join(fee_details) if fee_details else "无签到记录"
-    SessionFee.objects.update_or_create(
-        session=self,
-        defaults={
-            'attendance_count': self.attendance_records.filter(Q(status='present') | Q(status='late')).count(),
-            'applicable_rate': 0,  # 按时间段计算时，此字段无意义
-            'calculated_fee': total_fee,
-            'notes': notes
-        }
-    )
-    
-    return total_fee
-
-# 将课时费计算方法绑定到Session模型
 Session.calculate_fee = calculate_session_fee

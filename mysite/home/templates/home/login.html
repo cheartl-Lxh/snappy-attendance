@@ -1,117 +1,94 @@
-{% load static %} {% block content %}
-<!--
-Author: W3layouts
-Author URL: http://w3layouts.com
--->
+{% load static %}
 <!DOCTYPE html>
-<html lang="zxx">
+<html lang="zh-CN">
   <head>
-    <title>签到计费管理</title>
-
-    <!-- Meta tags -->
+    <title>登录 - {{ settings.APP_NAME }}</title>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-
-    <!-- Style -->
-    <link
-      rel="stylesheet"
-      href="/static/css/style.css"
-      type="text/css"
-      media="all"
-    />
-    <link href="/static/images/班徽透明底.png" rel="shortcut icon" />
+    <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/all.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/style.css' %}" />
+    <link rel="stylesheet" href="{% static 'styles.css' %}" />
+    <link href="{% static 'images/班徽透明底.png' %}" rel="shortcut icon" />
     <script src="{% static 'js/jquery.min.js' %}"></script>
+    <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
   </head>
   <body>
     {% include 'home/navbar.html' %}
 
-    <!-- login form -->
-    <section class="w3l-login">
-      <div class="overlay">
-        <div class="wrapper">
-          <div class="logo">
-            <a class="brand-logo" href="{% url 'home' %}">请登录后查看内容</a>
-          </div>
-          <div class="form-section">
-            <h3>登录</h3>
-            <h6>没有账号就注册</h6>
-            <form
-              action="{% url 'userauth' %}"
-              method="post"
-              class="signin-form"
-            >
-              {% csrf_token %}
-              <div class="form-input">
-                <input
-                  type="text"
-                  name="username"
-                  value="{{ username }}"
-                  placeholder="请输入账号"
-                  required=""
-                  autofocus
-                />
+    <section
+      class="w3l-login"
+      style="
+        position: relative;
+        padding: 0;
+        min-height: 100vh;
+        display: grid;
+        align-items: center;
+        background: url('{% static 'images/bgimage.jpg' %}') no-repeat center center fixed;
+        background-size: cover;
+      "
+    >
+      <div class="container" style="position: relative; z-index: 2">
+        <div class="row justify-content-center">
+          <div class="col-md-5">
+            <div class="card border-0 rounded-4 shadow-lg" style="background: rgba(255, 255, 255, 0.96);">
+              <div class="card-body p-5">
+                <div class="text-center mb-4">
+                  <div class="mb-3">
+                    <img
+                      src="{% static 'images/班徽透明底.png' %}"
+                      alt="Logo"
+                      style="width: 72px; height: 72px; object-fit: contain"
+                      class="rounded-circle shadow-sm"
+                    />
+                  </div>
+                  <h3 class="text-primary fw-bold">签到计费管理系统</h3>
+                  <p class="text-muted small">机构内部专用 · 如需账号请联系管理员开通</p>
+                </div>
+                <form action="{% url 'userauth' %}" method="post" class="signin-form">
+                  {% csrf_token %}
+                  <div class="mb-3">
+                    <label for="username" class="form-label text-muted small">账号</label>
+                    <div class="input-group">
+                      <span class="input-group-text bg-primary text-white border-0"><i class="fas fa-user"></i></span>
+                      <input type="text" name="username" id="username" value="{{ username }}" placeholder="请输入账号" required autofocus class="form-control" />
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label for="password" class="form-label text-muted small">密码</label>
+                    <div class="input-group">
+                      <span class="input-group-text bg-primary text-white border-0"><i class="fas fa-lock"></i></span>
+                      <input type="password" name="password" id="password" placeholder="请输入密码" required class="form-control" />
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label for="captcha" class="form-label text-muted small">验证码</label>
+                    <div class="input-group">
+                      <input type="text" name="captcha" id="captcha" placeholder="请输入验证码" required class="form-control" />
+                      <a href="#" onclick="refreshCaptcha(event)" style="display:flex;align-items:center;">
+                        <img src="{{ captcha.image_url }}" alt="点击切换验证码" id="id_captcha" style="cursor:pointer;height:38px;width:110px;object-fit:cover;" />
+                      </a>
+                    </div>
+                    <small class="text-muted">点击验证码图片切换</small>
+                  </div>
+                  <input value="{{ captcha.hashkey }}" name="hashkey" type="hidden" id="id_captcha_0" />
+                  {% if message.msg %}
+                  <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+                    <i class="fas fa-exclamation-circle me-2"></i>{{ message.msg }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                  </div>
+                  {% endif %}
+                  <button type="submit" class="btn btn-primary btn-lg w-100 rounded-pill mt-2">
+                    <i class="fas fa-sign-in-alt me-2"></i>登录系统
+                  </button>
+                </form>
               </div>
-              <div class="form-input">
-                <input
-                  type="password"
-                  name="password"
-                  value="{{ password }}"
-                  placeholder="请输入密码"
-                  required=""
-                />
-              </div>
-              <div class="form-input" style="width: 100%">
-                <input
-                  type="text"
-                  name="captcha"
-                  placeholder="请输入验证码"
-                  required=""
-                />
-              </div>
-              <a href="#" class="captcha" onclick="refreshCaptcha(event)">
-                <img
-                  src="{{ captcha.image_url }}"
-                  alt="点击切换"
-                  id="id_captcha"
-                />
-              </a>
-              <input
-                value="{{ captcha.hashkey }}"
-                name="hashkey"
-                type="hidden"
-                id="id_captcha_0"
-              />
-              {% if message.msg %}
-              <p style="color: red">{{ message.msg }}</p>
-              {% endif %}
-              <label class="check-remaind">
-                <input type="checkbox" />
-                <span class="checkmark"></span>
-                <p class="remember">记住我</p>
-              </label>
-              <button type="submit" class="btn btn-primary theme-button mt-4">
-                登录
-              </button>
-              <div class="new-signup">
-                <a href="#reload" class="signuplink"
-                  >忘记密码?请联系管理员重置密码</a
-                >
-              </div>
-            </form>
-            <p class="signup">
-              没有账号?
-              <a href="{% url 'register' %}" class="signuplink">注册</a>
-            </p>
+            </div>
           </div>
         </div>
       </div>
-      <div id="stars"></div>
-      <div id="stars2"></div>
-      <div id="stars3"></div>
     </section>
     <script>
-      <!-- 动态刷新验证码js -->
       function refreshCaptcha(event) {
         event.preventDefault();
         $.getJSON("/refresh_captcha/", function (result) {
@@ -122,5 +99,3 @@ Author URL: http://w3layouts.com
     </script>
   </body>
 </html>
-
-{% endblock %}

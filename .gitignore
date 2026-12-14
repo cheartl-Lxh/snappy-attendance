@@ -25,14 +25,16 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Excel导出文件（之前的规则保留）
+# 打包与静态产物
+dist/
+build/
+*.spec
+data/
+mysite/staticfiles/
+mysite/db.sqlite3
+
+# Excel导出文件
 *.xlsx
 
-# 工具目录（之前的规则保留）
+# 工具目录
 tools/
-
-# Azure函数（若仅本地测试，可忽略；如需上传则删除此行）
-# azure_functions/
-
-# Jupyter笔记（若仅本地测试，可忽略；如需上传则删除此行）
-# Testing_Group_Project_Database.ipynb
