@@ -28,7 +28,7 @@ class RateRuleForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['effective_from'].initial = date.today()
+        self.fields['effective_from'].initial = date(2000, 1, 1)
         self.fields['effective_to'].required = False
 
     def clean(self):

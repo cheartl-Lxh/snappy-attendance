@@ -74,60 +74,75 @@ class PureBillingEngineTest(TestCase):
         self.assertEqual(select_price_per_student(rules, 5, date(2026, 9, 15)), Decimal('80.00'))
         self.assertEqual(select_price_per_student(rules, 5, date(2026, 10, 1)), Decimal('90.00'))
 
-
-class FixedEnrollmentSessionBillingTest(TestCase):
-    def setUp(self):
-        self.course = Course.objects.create(course_name="初三数学")
+    def test_historical_session_before_rule_effective_from_falls_back(self):
+        c2 = Course.objects.create(course_name="物理")
         AttendanceRateRule.objects.create(
-            course=self.course, min_students=2, max_students=4, price_per_student=Decimal('120.00')
+            course=c2, min_students=2, max_students=4, price_per_student=Decimal('180.00'), effective_from=date(2026, 12, 15)
         )
         AttendanceRateRule.objects.create(
-            course=self.course, min_students=5, max_students=30, price_per_student=Decimal('80.00')
+            course=c2, min_students=13, max_students=30, price_per_student=Decimal('120.00'), effective_from=date(2026, 12, 15)
+        )
+        rules = list(c2.rate_rules.all())
+        self.assertEqual(select_price_per_student(rules, 4, date(2026, 9, 5)), Decimal('180.00'))
+        self.assertEqual(select_price_per_student(rules, 18, date(2026, 9, 5)), Decimal('120.00'))
+
+
+class PerSessionTierBillingTest(TestCase):
+    def setUp(self):
+        self.course = Course.objects.create(course_name="化学")
+        AttendanceRateRule.objects.create(
+            course=self.course, min_students=2, max_students=4, price_per_student=Decimal('180.00')
+        )
+        AttendanceRateRule.objects.create(
+            course=self.course, min_students=5, max_students=12, price_per_student=Decimal('140.00')
         )
         self.students = []
-        for idx in range(5):
+        for idx in range(12):
             st = Student.objects.create(name=f"学生{idx + 1}")
             CourseEnrollment.objects.create(student=st, course=self.course, enrollment_type='regular')
             self.students.append(st)
 
-    def test_fixed_tier_with_leave_trial_makeup_and_withdraw(self):
-        # 5 人正式报名 -> 80 元/人/节；4 人到课、1 人请假、1 人试听
-        trial_student = Student.objects.create(name="试听生")
-        CourseEnrollment.objects.create(student=trial_student, course=self.course, enrollment_type='trial')
-        self.assertEqual(self.course.active_regular_enrollment_count(), 5)
-
+    def test_per_session_independent_tiers_and_leave_protection(self):
+        # 第1节课：3人小班（2-4人档）-> 180 元/人/节
         session1 = Session.objects.create_new_session(self.course, date(2026, 9, 5))
-        for st in self.students[:4]:
-            Attendance.objects.create(student=st, session=session1, date=session1.date, status='present')
-        Attendance.objects.create(student=self.students[4], session=session1, date=session1.date, status='leave')
-        Attendance.objects.create(student=trial_student, session=session1, date=session1.date, status='present', is_trial=True)
-
-        total = calculate_session_fee(session1)
-        self.assertEqual(total, 320.0)
-
-        sf = SessionFee.objects.get(session=session1)
-        self.assertEqual(sf.enrolled_count, 5)
-        self.assertEqual(sf.attendance_count, 4)
-        self.assertEqual(sf.applicable_rate, Decimal('80.00'))
-        self.assertEqual(Attendance.objects.get(student=self.students[4], session=session1).calculated_fee, Decimal('0.00'))
-        self.assertEqual(Attendance.objects.get(student=trial_student, session=session1).calculated_fee, Decimal('0.00'))
-
-        # 补录第 5 位正式生（改成已签到）：沿用 80 元单价，总计 400
-        att5 = Attendance.objects.get(student=self.students[4], session=session1)
-        att5.status = 'present'
-        att5.source = 'makeup'
-        att5.save()
-        self.assertEqual(calculate_session_fee(session1), 400.0)
-
-        # 退班 2 人 -> 剩 3 人（120 元档），仅从下一节课生效，session1 不追溯
-        CourseEnrollment.objects.filter(student__in=self.students[3:], course=self.course).update(
-            status='withdrawn', left_date=date(2026, 9, 6)
-        )
-        session2 = Session.objects.create_new_session(self.course, date(2026, 9, 12))
         for st in self.students[:3]:
+            Attendance.objects.create(student=st, session=session1, date=session1.date, status='present')
+        self.assertEqual(calculate_session_fee(session1), 540.0)
+        self.assertEqual(SessionFee.objects.get(session=session1).applicable_rate, Decimal('180.00'))
+
+        # 第2节课：10人大班（5-12人档）-> 140 元/人/节（7人到课 + 2人请假 + 1人缺席，1人试听）
+        trial_student = Student.objects.create(name="试听生")
+        session2 = Session.objects.create_new_session(self.course, date(2026, 9, 5))
+        for st in self.students[3:10]:
             Attendance.objects.create(student=st, session=session2, date=session2.date, status='present')
-        self.assertEqual(calculate_session_fee(session2), 360.0)
-        self.assertEqual(SessionFee.objects.get(session=session1).applicable_rate, Decimal('80.00'))
+        for st in self.students[10:12]:
+            Attendance.objects.create(student=st, session=session2, date=session2.date, status='leave')
+        Attendance.objects.create(student=self.students[0], session=session2, date=session2.date, status='absent')
+        Attendance.objects.create(student=trial_student, session=session2, date=session2.date, status='present', is_trial=True)
+
+        # 第2节非试听共 10 人 -> 140元/人；仅 7 人签到计费 -> 980元
+        self.assertEqual(calculate_session_fee(session2), 980.0)
+        sf2 = SessionFee.objects.get(session=session2)
+        self.assertEqual(sf2.enrolled_count, 10)
+        self.assertEqual(sf2.attendance_count, 7)
+        self.assertEqual(sf2.applicable_rate, Decimal('140.00'))
+        self.assertEqual(Attendance.objects.get(student=trial_student, session=session2).calculated_fee, Decimal('0.00'))
+
+        # 补录第2节：1名请假生补签到，沿用140元单价 -> 8 * 140 = 1120
+        att_leave = Attendance.objects.get(student=self.students[10], session=session2)
+        att_leave.status = 'present'
+        att_leave.source = 'makeup'
+        att_leave.save()
+        self.assertEqual(calculate_session_fee(session2), 1120.0)
+
+        # 第3节课：原班10人，请假过多只来3人，通过 tier_student_count=10 锁定原档位 140 元
+        session3 = Session.objects.create_new_session(self.course, date(2026, 9, 12), tier_student_count=10)
+        for st in self.students[:3]:
+            Attendance.objects.create(student=st, session=session3, date=session3.date, status='present')
+        self.assertEqual(calculate_session_fee(session3), 420.0)
+        sf3 = SessionFee.objects.get(session=session3)
+        self.assertEqual(sf3.enrolled_count, 10)
+        self.assertEqual(sf3.applicable_rate, Decimal('140.00'))
 
     def test_no_attendance_gives_zero(self):
         session = Session.objects.create_new_session(self.course, date(2026, 9, 5))

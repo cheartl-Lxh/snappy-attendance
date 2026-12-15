@@ -2,7 +2,7 @@ import json
 import platform
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from captcha.helpers import captcha_image_url
@@ -400,14 +400,17 @@ class AdminDashboardView(LoginRequiredMixin, View):
         }
 
         for course in courses_qs:
-            total_students = course.active_regular_enrollment_count()
+            course_sessions = list(Session.objects.filter(course=course).select_related('fee_calculation'))
             attended_students = Attendance.objects.filter(
                 session__course=course,
                 status__in=['present', 'late'],
                 is_trial=False,
             ).count()
-            course_sessions_count = Session.objects.filter(course=course).count()
-            denom = total_students * course_sessions_count
+            denom = sum(
+                (s.fee_calculation.enrolled_count if getattr(s, 'fee_calculation', None) else s.attendance_records.filter(is_trial=False).count())
+                for s in course_sessions
+            )
+            total_students = course.active_regular_enrollment_count()
             attendance_rate = (attended_students / denom * 100) if denom > 0 else 0
 
             course_attendance.append({
@@ -424,7 +427,7 @@ class AdminDashboardView(LoginRequiredMixin, View):
             chart_data['attended_students'].append(attended_students)
 
             total_fee = Decimal('0.00')
-            for sess in Session.objects.filter(course=course).select_related('fee_calculation'):
+            for sess in course_sessions:
                 fee_obj = getattr(sess, 'fee_calculation', None)
                 if fee_obj and fee_obj.calculated_fee is not None:
                     total_fee += fee_obj.calculated_fee
@@ -460,7 +463,7 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
             'professor': professor,
             'role': _user_role(request.user),
             'today_str': date.today().isoformat(),
-            'now_local_str': timezone.localtime(timezone.now()).strftime('%Y-%m-%dT%H:%M'),
+            'default_attendance_str': f"{date.today().isoformat()}T08:30",
         }
 
         course_id = request.GET.get('course_id')
@@ -489,15 +492,7 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
         )
         context['enrollments'] = enrollments
         context['students'] = Student.objects.filter(courses=selected_course).distinct()
-
-        enrolled_count = selected_course.active_regular_enrollment_count()
-        current_unit_price = select_price_per_student(
-            list(selected_course.rate_rules.all()),
-            enrolled_count,
-            session_date=date.today(),
-        )
-        context['enrolled_regular_count'] = enrolled_count
-        context['current_unit_price'] = current_unit_price
+        context['course_rate_rules'] = selected_course.rate_rules.order_by('min_students', '-effective_from')
 
         self._handle_student_filtering(request, context, selected_course)
 
@@ -599,7 +594,6 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
         all_sessions = []
         total_fee = Decimal('0.00')
         for course in classes:
-            total_students = course.active_regular_enrollment_count()
             sessions = (
                 Session.objects.filter(course=course)
                 .select_related('fee_calculation')
@@ -607,12 +601,15 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                 .order_by('-date', '-session_number')
             )
             for session in sessions:
+                records = list(session.attendance_records.all())
+                non_trial_count = sum(1 for r in records if not r.is_trial)
                 attended_count = sum(
-                    1 for r in session.attendance_records.all()
+                    1 for r in records
                     if r.status in BILLABLE_STATUSES and not r.is_trial
                 )
-                absent_count = max(total_students - attended_count, 0)
                 fee_obj = getattr(session, 'fee_calculation', None)
+                total_students = (fee_obj.enrolled_count if fee_obj and fee_obj.enrolled_count else None) or session.tier_student_count or non_trial_count
+                absent_count = max(total_students - attended_count, 0)
                 fee = fee_obj.calculated_fee if fee_obj else Decimal('0.00')
                 attendance_rate = (attended_count / total_students * 100) if total_students > 0 else 0
                 total_fee += fee
@@ -661,6 +658,12 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
             return self._bulk_record_attendance(request)
         elif action == 'makeup_record_attendance':
             return self._makeup_record_attendance(request)
+        elif action == 'update_attendance_status':
+            return self._update_attendance_status(request)
+        elif action == 'update_session_tier':
+            return self._update_session_tier(request)
+        elif action == 'delete_session':
+            return self._delete_session(request)
         elif action == 'add_student':
             return self._add_student(request)
         elif action == 'toggle_enrollment_status':
@@ -674,7 +677,7 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
         return redirect('professor_dashboard')
 
     def _bulk_record_attendance(self, request):
-        """批量记录一节课签到（支持预览确认、同名消歧、新学生建档、试听标记）。"""
+        """批量记录一节课签到（一节课独立定档、支持原班定档人数、预览确认、同名消歧、试听）。"""
         course_id = request.POST.get('course_id')
         student_names_text = request.POST.get('student_names')
         attendance_time_str = request.POST.get('attendance_time')
@@ -693,28 +696,37 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                 return redirect(f"{request.path}?course_id={course_id}")
 
             attendance_time = _parse_aware_datetime(attendance_time_str) if attendance_time_str else timezone.now()
+            local_att_time = timezone.localtime(attendance_time)
 
             start_time_val = None
             end_time_val = None
-            start_time_str = request.POST.get('session_start_time')
-            end_time_str = request.POST.get('session_end_time')
+            start_time_str = (request.POST.get('session_start_time') or '').strip()
+            end_time_str = (request.POST.get('session_end_time') or '').strip()
             try:
-                if start_time_str:
-                    start_time_val = datetime.strptime(start_time_str, '%H:%M').time()
+                start_time_val = datetime.strptime(start_time_str, '%H:%M').time() if start_time_str else local_att_time.time().replace(second=0, microsecond=0)
                 if end_time_str:
                     end_time_val = datetime.strptime(end_time_str, '%H:%M').time()
+                else:
+                    end_time_val = (datetime.combine(local_att_time.date(), start_time_val) + timedelta(hours=2)).time()
             except (ValueError, TypeError):
                 pass
 
-            # 若前端经过预览提交，带有每行的索引确认参数
+            tier_count_raw = (request.POST.get('tier_student_count') or '').strip()
+            tier_count_val = None
+            if tier_count_raw:
+                tier_count_val = int(tier_count_raw)
+                if tier_count_val <= 0:
+                    raise ValueError("原班定档人数必须大于 0")
+
             preview_used = request.POST.get('preview_confirmed') == '1'
 
             with transaction.atomic():
                 session = Session.objects.create_new_session(
                     course,
-                    attendance_time.date(),
+                    local_att_time.date(),
                     start_time=start_time_val,
                     end_time=end_time_val,
+                    tier_student_count=tier_count_val,
                 )
 
                 success_count = 0
@@ -736,7 +748,7 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                         student=student,
                         session=session,
                         defaults={
-                            'date': attendance_time.date(),
+                            'date': local_att_time.date(),
                             'timestamp': attendance_time,
                             'status': status,
                             'is_trial': effective_trial,
@@ -749,8 +761,13 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                     raise ValueError("未勾选任何有效学生，已取消创建课次")
 
                 fee_total = calculate_session_fee(session)
+                sf = getattr(session, 'fee_calculation', None)
+                unit_price_disp = sf.applicable_rate if sf else Decimal('0.00')
+                tier_disp = sf.enrolled_count if sf else success_count
 
-            message_parts = [f"成功创建第 {session.session_number} 次课并记录 {success_count} 位学生（本节总费用 ¥{fee_total:.2f}）"]
+            message_parts = [
+                f"成功创建第 {session.session_number} 次课（定档 {tier_disp} 人，单价 ¥{unit_price_disp}/人，记录 {success_count} 人，本节总费用 ¥{fee_total:.2f}）"
+            ]
             if created_students:
                 message_parts.append(f"新建学生档案: {', '.join(created_students)}")
             messages.success(request, "；".join(message_parts))
@@ -906,6 +923,62 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
         messages.success(request, f"已将 {enrollment.student.name} 转为正式报名，从下一节课起按正式生计费")
         return redirect(f"{request.path}?course_id={course_id or enrollment.course_id}")
 
+    def _update_attendance_status(self, request):
+        """行内切换学生考勤状态（已签到/迟到/请假/缺席），保持原定档单价重算。"""
+        record_id = request.POST.get('record_id')
+        new_status = request.POST.get('status', 'present')
+        course_id = request.POST.get('course_id')
+        if new_status not in ('present', 'late', 'leave', 'absent'):
+            messages.error(request, "无效的考勤状态")
+            return redirect(f"{request.path}?course_id={course_id}")
+
+        attendance = get_object_or_404(Attendance, id=record_id)
+        if not attendance.session or not _user_can_access_course(request.user, attendance.session.course):
+            return HttpResponseForbidden("无权限修改此记录")
+
+        attendance.status = new_status
+        attendance.save(update_fields=['status'])
+        calculate_session_fee(attendance.session)
+        messages.success(request, f"已将 {attendance.student.name} 状态更新为「{attendance.get_status_display()}」并重算本节费用")
+        return redirect(f"{request.path}?course_id={course_id or attendance.session.course_id}")
+
+    def _update_session_tier(self, request):
+        """调整课次原班定档人数（请假过多时锁定原档位）并重算费用。"""
+        session_id = request.POST.get('session_id')
+        course_id = request.POST.get('course_id')
+        tier_raw = (request.POST.get('tier_student_count') or '').strip()
+        session = get_object_or_404(Session, id=session_id)
+        if not _user_can_access_course(request.user, session.course):
+            return HttpResponseForbidden("无权限操作此课次")
+
+        try:
+            if tier_raw:
+                val = int(tier_raw)
+                if val <= 0:
+                    raise ValueError("定档人数必须大于 0")
+                session.tier_student_count = val
+            else:
+                session.tier_student_count = None
+            session.save(update_fields=['tier_student_count'])
+            fee = calculate_session_fee(session, force_recompute_tier=True)
+            messages.success(request, f"第 {session.session_number} 次课已重算（总额 ¥{fee:.2f}）")
+        except Exception as e:
+            messages.error(request, f"更新定档人数失败: {str(e)}")
+        return redirect(f"{request.path}?course_id={course_id or session.course_id}")
+
+    def _delete_session(self, request):
+        """删除整节误录课次。"""
+        session_id = request.POST.get('session_id')
+        course_id = request.POST.get('course_id')
+        session = get_object_or_404(Session, id=session_id)
+        if not _user_can_access_course(request.user, session.course):
+            return HttpResponseForbidden("无权限删除此课次")
+        num = session.session_number
+        cid = session.course_id
+        session.delete()
+        messages.success(request, f"已删除第 {num} 次课及其签到记录")
+        return redirect(f"{request.path}?course_id={course_id or cid}")
+
     def _delete_attendance(self, request):
         """删除签到记录并重算该节费用。"""
         record_id = request.POST.get('record_id')
@@ -925,9 +998,12 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
 @login_required
 @require_http_methods(["POST"])
 def attendance_preview(request):
-    """AJAX：解析粘贴的名单，检测重名、未入班及新学生，供老师确认后提交。"""
+    """AJAX：解析粘贴的名单，检测重名、未入班及新学生，并预估本节定档单价。"""
     course_id = request.POST.get('course_id')
     names_text = request.POST.get('student_names', '')
+    tier_raw = (request.POST.get('tier_student_count') or '').strip()
+    att_time_raw = (request.POST.get('attendance_time') or '').strip()
+
     if not course_id or not str(course_id).isdigit():
         return JsonResponse({'error': '请先选择课程'}, status=400)
 
@@ -935,8 +1011,16 @@ def attendance_preview(request):
     if not _user_can_access_course(request.user, course):
         return JsonResponse({'error': '无权限访问此课程'}, status=403)
 
+    session_date = date.today()
+    if att_time_raw:
+        try:
+            session_date = _parse_aware_datetime(att_time_raw).date()
+        except Exception:
+            pass
+
     names = parse_student_names(names_text)
     items = []
+    non_trial_count = 0
     for idx, name in enumerate(names):
         matches = list(Student.objects.filter(name=name).prefetch_related('enrollments__course').order_by('id'))
         candidates = []
@@ -969,6 +1053,9 @@ def attendance_preview(request):
             default_resolved = str(enrolled_match['id']) if enrolled_match else str(matches[0].id)
             default_trial = bool(enrolled_match and enrolled_match['enrollment_type'] == 'trial')
 
+        if not default_trial:
+            non_trial_count += 1
+
         items.append({
             'index': idx,
             'name': name,
@@ -978,12 +1065,13 @@ def attendance_preview(request):
             'default_trial': default_trial,
         })
 
-    enrolled_count = course.active_regular_enrollment_count()
-    unit_price = select_price_per_student(list(course.rate_rules.all()), enrolled_count, session_date=date.today())
+    manual_tier = int(tier_raw) if tier_raw.isdigit() and int(tier_raw) > 0 else 0
+    projected_tier = max(manual_tier, non_trial_count)
+    unit_price = select_price_per_student(list(course.rate_rules.all()), projected_tier, session_date=session_date)
     return JsonResponse({
         'items': items,
         'count': len(items),
-        'enrolled_count': enrolled_count,
+        'enrolled_count': projected_tier,
         'current_unit_price': float(unit_price),
     })
 
@@ -1112,7 +1200,7 @@ class RateRulesView(LoginRequiredMixin, View):
             'is_professor': _get_professor(request.user) is not None,
             'is_admin': True,
             'role': 'admin',
-            'today_str': date.today().isoformat(),
+            'default_effective_from': '2000-01-01',
         })
 
     def post(self, request):
@@ -1137,7 +1225,7 @@ class RateRulesView(LoginRequiredMixin, View):
         min_students = request.POST.get('min_students')
         max_students = request.POST.get('max_students')
         price_str = request.POST.get('price_per_student') or request.POST.get('rate_per_hour')
-        eff_from_str = request.POST.get('effective_from') or date.today().isoformat()
+        eff_from_str = request.POST.get('effective_from') or '2000-01-01'
         eff_to_str = request.POST.get('effective_to') or ''
 
         if not all([course_id, min_students, max_students, price_str]):
@@ -1158,7 +1246,7 @@ class RateRulesView(LoginRequiredMixin, View):
                 elif eff_to and eff_to < eff_from:
                     messages.error(request, "失效日期不能早于生效日期")
                 else:
-                    AttendanceRateRule.objects.create(
+                    rule = AttendanceRateRule.objects.create(
                         course_id=int(course_id),
                         min_students=min_s,
                         max_students=max_s,
@@ -1166,7 +1254,16 @@ class RateRulesView(LoginRequiredMixin, View):
                         effective_from=eff_from,
                         effective_to=eff_to,
                     )
-                    messages.success(request, "单价规则添加成功！")
+                    # 自动补算该课程下此前单价为 0 的历史课次
+                    unpriced = Session.objects.filter(course_id=rule.course_id).filter(
+                        Q(fee_calculation__isnull=True) | Q(fee_calculation__applicable_rate=Decimal('0.00'))
+                    )
+                    recalc_cnt = 0
+                    for s in unpriced:
+                        calculate_session_fee(s, force_recompute_tier=True)
+                        recalc_cnt += 1
+                    extra_msg = f"，并自动补算了 {recalc_cnt} 节未计价课次" if recalc_cnt else ""
+                    messages.success(request, f"单价规则添加成功{extra_msg}！")
             except Exception as e:
                 messages.error(request, f"添加单价规则失败: {str(e)}")
 
@@ -1600,15 +1697,23 @@ class StudentFeeSummaryView(LoginRequiredMixin, View):
     def post(self, request):
         course_id = request.POST.get('course_id')
         student_id = request.POST.get('student_id')
+        student_query = (request.POST.get('student_query') or '').strip()
         start_date = request.POST.get('start_date')
         end_date = request.POST.get('end_date')
+
+        allowed_courses = _allowed_courses_for(request.user)
+        if (not student_id or not str(student_id).strip().isdigit()) and student_query:
+            matched = Student.objects.filter(courses__in=allowed_courses).filter(
+                Q(name__iexact=student_query) | Q(student_no__iexact=student_query) | Q(name__icontains=student_query)
+            ).distinct().first()
+            if matched:
+                student_id = str(matched.id)
 
         if not student_id or not str(student_id).strip().isdigit():
             messages.error(request, '请选择学生或输入学生姓名搜索')
             return redirect('student_fee_summary')
 
         student = get_object_or_404(Student, id=int(student_id))
-        allowed_courses = _allowed_courses_for(request.user)
         if not _is_admin(request.user) and not student.courses.filter(id__in=allowed_courses).exists():
             return HttpResponseForbidden("无权查看非所授课程的学生费用")
 

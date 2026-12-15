@@ -109,14 +109,24 @@ class SessionFeeAdmin(admin.ModelAdmin):
     total_fee_badge.short_description = "本节总费用"
 
 
+from .utils.fee_calculation import calculate_session_fee
+
+
+@admin.action(description="重新计算选中课次费用")
+def recalculate_selected_sessions(modeladmin, request, queryset):
+    for session in queryset:
+        calculate_session_fee(session, force_recompute_tier=True)
+
+
 @admin.register(Session)
 class SessionAdmin(admin.ModelAdmin):
-    list_display = ['course', 'session_number_badge', 'date', 'time_range_display', 'fee_summary_badge']
+    list_display = ['course', 'session_number_badge', 'date', 'time_range_display', 'tier_student_count', 'fee_summary_badge']
     list_filter = ['course', 'date']
     search_fields = ['course__course_name', 'notes']
     date_hierarchy = 'date'
     ordering = ['-date', '-session_number']
     list_select_related = ['course', 'fee_calculation']
+    actions = [recalculate_selected_sessions]
     list_per_page = 25
 
     def session_number_badge(self, obj):

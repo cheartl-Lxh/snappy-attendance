@@ -41,7 +41,7 @@
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label">生效日期</label>
-          <input type="date" class="form-control" name="effective_from" value="{{ today_str }}" required />
+          <input type="date" class="form-control" name="effective_from" value="{{ default_effective_from }}" required title="默认 2000-01-01 适用所有历史与未来课次，如需调价再填新日期" />
         </div>
         <div class="col-12 col-lg-1 d-grid">
           <button type="submit" class="btn btn-primary text-nowrap">添加</button>

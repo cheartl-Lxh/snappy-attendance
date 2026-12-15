@@ -7,7 +7,7 @@ from decimal import Decimal
 
 
 class SessionManager(models.Manager):
-    def create_new_session(self, course, session_date, start_time=None, end_time=None, notes=''):
+    def create_new_session(self, course, session_date, start_time=None, end_time=None, notes='', tier_student_count=None):
         """创建新课程会话，自动递增同一课程的课次编号。"""
         last_session = self.filter(course=course).order_by('session_number').last()
         next_session_number = last_session.session_number + 1 if last_session else 1
@@ -18,6 +18,7 @@ class SessionManager(models.Manager):
             start_time=start_time,
             end_time=end_time,
             notes=notes,
+            tier_student_count=tier_student_count,
         )
 
 
@@ -199,6 +200,12 @@ class Session(models.Model):
     date = models.DateField(default=date.today, verbose_name="会话日期")
     start_time = models.TimeField(null=True, blank=True, verbose_name="会话开始时间")
     end_time = models.TimeField(null=True, blank=True, verbose_name="会话结束时间")
+    tier_student_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="原班定档人数(可选)",
+        help_text="请假人数较多时可指定本节课原班人数，留空则按本节非试听人数定档",
+    )
     notes = models.TextField(blank=True, default='', verbose_name="备注")
 
     objects = SessionManager()

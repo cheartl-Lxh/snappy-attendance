@@ -46,8 +46,8 @@
         <div class="col-md-4">
           <label class="form-label">选择学生</label>
           <div class="position-relative">
-            <input type="text" id="student-search" placeholder="输入学生姓名搜索..." class="form-control" autocomplete="off" {% if student %}value="{{ student.name }}"{% endif %} />
-            <input type="hidden" name="student_id" id="selected-student-id" value="{% if student %}{{ student.id }}{% endif %}" required />
+            <input type="text" id="student-search" name="student_query" placeholder="输入学生姓名搜索..." class="form-control" autocomplete="off" {% if student %}value="{{ student.name }}"{% endif %} />
+            <input type="hidden" name="student_id" id="selected-student-id" value="{% if student %}{{ student.id }}{% endif %}" />
             <div id="student-dropdown" class="autocomplete-dropdown" style="display: none;"></div>
           </div>
         </div>

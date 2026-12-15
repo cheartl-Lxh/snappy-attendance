@@ -10,12 +10,13 @@
   </div>
   {% if selected_course %}
   <div class="d-flex flex-wrap align-items-center gap-2">
-    <span class="sa-badge sa-badge-indigo px-3 py-2 sa-num">
-      <i class="fas fa-users me-1"></i>正式在读 {{ enrolled_regular_count }} 人
+    {% for rule in course_rate_rules %}
+    <span class="sa-badge sa-badge-indigo px-2 py-1 sa-num">
+      {{ rule.min_students }}{% if rule.min_students != rule.max_students %}-{{ rule.max_students }}{% endif %}人: ¥{{ rule.price_per_student|floatformat:0 }}/人
     </span>
-    <span class="sa-badge sa-badge-sage px-3 py-2 sa-num">
-      <i class="fas fa-tag me-1"></i>当前单价 ¥{{ current_unit_price|floatformat:2 }}/人/节
-    </span>
+    {% empty %}
+    <span class="sa-badge sa-badge-amber px-3 py-1">暂未配置单价档位</span>
+    {% endfor %}
   </div>
   {% endif %}
 </div>
@@ -143,11 +144,11 @@
           </div>
 
           <div class="row g-3 mb-3">
-            <div class="col-sm-7">
-              <label class="form-label">上课日期与签到时间</label>
-              <input type="datetime-local" class="form-control" name="attendance_time" value="{{ now_local_str }}" required />
-            </div>
             <div class="col-sm-5">
+              <label class="form-label">上课日期与签到时间</label>
+              <input type="datetime-local" class="form-control" id="bulk_attendance_time" name="attendance_time" value="{{ default_attendance_str }}" required />
+            </div>
+            <div class="col-sm-3">
               <label class="form-label">默认状态</label>
               <select class="form-select" name="status" required>
                 <option value="present">已签到</option>
@@ -156,21 +157,27 @@
                 <option value="absent">缺席(不计费)</option>
               </select>
             </div>
+            <div class="col-sm-4">
+              <label class="form-label">原班定档人数（可选）</label>
+              <input type="number" class="form-control sa-num" id="bulk_tier_count" name="tier_student_count" min="1" placeholder="留空按本节人数" title="请假人数过多时填写原班人数以保持原档位单价" />
+            </div>
             <div class="col-6 col-sm-3">
               <label class="form-label">开始时间</label>
-              <input type="time" class="form-control" id="session_start_time" name="session_start_time" value="09:00" />
+              <input type="time" class="form-control" id="session_start_time" name="session_start_time" value="08:30" />
             </div>
             <div class="col-6 col-sm-3">
               <label class="form-label">结束时间</label>
-              <input type="time" class="form-control" id="session_end_time" name="session_end_time" value="11:00" />
+              <input type="time" class="form-control" id="session_end_time" name="session_end_time" value="10:30" />
             </div>
             <div class="col-12 col-sm-6 d-flex flex-column justify-content-end">
-              <label class="form-label">时长快捷预设</label>
+              <label class="form-label">常规时段一键选用（默认 2 小时）</label>
               <div class="d-flex flex-wrap gap-1">
-                <button type="button" class="sa-preset-btn" data-hours="1">1小时</button>
-                <button type="button" class="sa-preset-btn" data-hours="1.5">1.5小时</button>
-                <button type="button" class="sa-preset-btn" data-hours="2">2小时</button>
-                <button type="button" class="sa-preset-btn" data-hours="3">3小时</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="08:30" data-slot-end="10:30">08:30-10:30</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="10:30" data-slot-end="12:30">10:30-12:30</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="14:30" data-slot-end="16:30">14:30-16:30</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="16:30" data-slot-end="18:30">16:30-18:30</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="18:30" data-slot-end="20:30">18:30-20:30</button>
+                <button type="button" class="sa-preset-btn opacity-75" data-slot-start="20:30" data-slot-end="22:30">20:30-22:30(备选)</button>
               </div>
             </div>
           </div>
@@ -232,7 +239,7 @@
           <div class="row g-2 mb-3">
             <div class="col-7">
               <label class="form-label">补录时间</label>
-              <input type="datetime-local" class="form-control" name="makeup_attendance_time" value="{{ now_local_str }}" required />
+              <input type="datetime-local" class="form-control" name="makeup_attendance_time" value="{{ default_attendance_str }}" required />
             </div>
             <div class="col-5">
               <label class="form-label">状态</label>
@@ -353,19 +360,41 @@
       <div class="border rounded-3 p-3 mb-3" style="border-color: var(--sa-border) !important; background: #fff;">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
           <div class="d-flex flex-wrap align-items-center gap-2">
-            <strong class="sa-num" style="color: var(--sa-indigo);">第 {{ session.session_number }} 次课 · {{ session.date|date:"Y-m-d" }}</strong>
+            <strong class="sa-num" style="color: var(--sa-indigo);">
+              第 {{ session.session_number }} 次课 · {{ session.date|date:"Y-m-d" }}
+              {% if session.start_time and session.end_time %}
+              <span class="text-muted fw-normal">({{ session.start_time|time:"H:i" }}-{{ session.end_time|time:"H:i" }})</span>
+              {% endif %}
+            </strong>
             {% if session.fee_calculation %}
             <span class="sa-badge sa-badge-slate sa-num">定档 {{ session.fee_calculation.enrolled_count }} 人</span>
             <span class="sa-badge sa-badge-indigo sa-num">单价 ¥{{ session.fee_calculation.applicable_rate|floatformat:2 }}/人</span>
             <span class="sa-badge sa-badge-sage sa-num">计费 {{ session.fee_calculation.attendance_count }} 人 · 合计 ¥{{ session.fee_calculation.calculated_fee|floatformat:2 }}</span>
             {% endif %}
           </div>
-          <a href="{% url 'export_attendance_detail' session.id %}" class="btn btn-sm btn-outline-primary">导出本节</a>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <form method="post" class="d-inline-flex align-items-center gap-1">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="update_session_tier" />
+              <input type="hidden" name="session_id" value="{{ session.id }}" />
+              <input type="hidden" name="course_id" value="{{ selected_course.id }}" />
+              <input type="number" name="tier_student_count" min="1" value="{{ session.tier_student_count|default:'' }}" placeholder="原班人数" class="form-control form-control-sm sa-num" style="width:92px;" title="请假多时可指定原班定档人数，留空按本节人数" />
+              <button type="submit" class="btn btn-sm btn-outline-secondary">重算</button>
+            </form>
+            <a href="{% url 'export_attendance_detail' session.id %}" class="btn btn-sm btn-outline-primary">导出本节</a>
+            <form method="post" style="display:inline;" onsubmit="return confirm('确定删除整节第 {{ session.session_number }} 次课及其所有签到记录？');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete_session" />
+              <input type="hidden" name="session_id" value="{{ session.id }}" />
+              <input type="hidden" name="course_id" value="{{ selected_course.id }}" />
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="删除整节课次">删课次</button>
+            </form>
+          </div>
         </div>
         <div class="table-responsive">
           <table class="table table-sm sa-table">
             <thead>
-              <tr><th>学号</th><th>学生姓名</th><th>签到时间</th><th>状态</th><th>试听</th><th class="text-end">应交费用</th><th class="text-end">操作</th></tr>
+              <tr><th>学号</th><th>学生姓名</th><th>签到时间</th><th>状态（可快速切换）</th><th>试听</th><th class="text-end">应交费用</th><th class="text-end">操作</th></tr>
             </thead>
             <tbody>
               {% for record in session.attendance_records.all %}
@@ -374,10 +403,18 @@
                 <td class="fw-semibold">{{ record.student.name }}</td>
                 <td class="sa-num">{{ record.timestamp|date:"H:i:s" }}</td>
                 <td>
-                  {% if record.status == 'present' %}<span class="sa-badge sa-badge-sage">已签到</span>
-                  {% elif record.status == 'late' %}<span class="sa-badge sa-badge-amber">迟到</span>
-                  {% elif record.status == 'leave' %}<span class="sa-badge sa-badge-indigo">请假</span>
-                  {% else %}<span class="sa-badge sa-badge-rose">缺席</span>{% endif %}
+                  <form method="post" style="display:inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_attendance_status" />
+                    <input type="hidden" name="record_id" value="{{ record.id }}" />
+                    <input type="hidden" name="course_id" value="{{ selected_course.id }}" />
+                    <select name="status" class="form-select form-select-sm" style="width:auto;min-width:96px;" onchange="this.form.submit()">
+                      <option value="present" {% if record.status == 'present' %}selected{% endif %}>已签到</option>
+                      <option value="late" {% if record.status == 'late' %}selected{% endif %}>迟到</option>
+                      <option value="leave" {% if record.status == 'leave' %}selected{% endif %}>请假</option>
+                      <option value="absent" {% if record.status == 'absent' %}selected{% endif %}>缺席</option>
+                    </select>
+                  </form>
                 </td>
                 <td>{% if record.is_trial %}<span class="sa-badge sa-badge-slate">试听免费</span>{% else %}-{% endif %}</td>
                 <td class="text-end sa-num fw-semibold">¥{{ record.calculated_fee|default:"0.00" }}</td>
@@ -542,19 +579,49 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  // 时长快捷预设
+  // 上课日期签到时间 <-> 开始时间/结束时间（默认2小时）联动相呼应
+  const attTimeInput = document.getElementById('bulk_attendance_time');
   const startInput = document.getElementById('session_start_time');
   const endInput = document.getElementById('session_end_time');
-  function applyDurationHours(hours) {
-    if (!startInput || !endInput || !startInput.value) return;
-    const [h, m] = startInput.value.split(':').map(Number);
-    const totalMins = (h * 60 + m + Math.round(hours * 60)) % (24 * 60);
+  const tierInput = document.getElementById('bulk_tier_count');
+
+  function addTwoHours(hhmm) {
+    if (!hhmm || !hhmm.includes(':')) return '';
+    const [h, m] = hhmm.split(':').map(Number);
+    const totalMins = (h * 60 + m + 120) % (24 * 60);
     const eh = Math.floor(totalMins / 60).toString().padStart(2, '0');
     const em = (totalMins % 60).toString().padStart(2, '0');
-    endInput.value = `${eh}:${em}`;
+    return `${eh}:${em}`;
   }
-  document.querySelectorAll('.sa-preset-btn[data-hours]').forEach(btn => {
-    btn.addEventListener('click', () => applyDurationHours(parseFloat(btn.dataset.hours)));
+
+  if (attTimeInput && startInput && endInput) {
+    attTimeInput.addEventListener('change', function() {
+      if (!this.value || !this.value.includes('T')) return;
+      const timePart = this.value.split('T')[1].slice(0, 5);
+      startInput.value = timePart;
+      endInput.value = addTwoHours(timePart);
+    });
+    startInput.addEventListener('change', function() {
+      if (!this.value) return;
+      endInput.value = addTwoHours(this.value);
+      if (attTimeInput.value && attTimeInput.value.includes('T')) {
+        const datePart = attTimeInput.value.split('T')[0];
+        attTimeInput.value = `${datePart}T${this.value}`;
+      }
+    });
+  }
+
+  document.querySelectorAll('.sa-preset-btn[data-slot-start]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const s = btn.dataset.slotStart;
+      const e = btn.dataset.slotEnd;
+      if (startInput) startInput.value = s;
+      if (endInput) endInput.value = e;
+      if (attTimeInput && attTimeInput.value && attTimeInput.value.includes('T')) {
+        const datePart = attTimeInput.value.split('T')[0];
+        attTimeInput.value = `${datePart}T${s}`;
+      }
+    });
   });
 
   // 粘贴名单预览
@@ -571,7 +638,9 @@ document.addEventListener('DOMContentLoaded', function() {
       const csrf = document.querySelector('#bulk_attendance_form input[name="csrfmiddlewaretoken"]').value;
       const body = new URLSearchParams({
         course_id: '{{ selected_course.id|default:"" }}',
-        student_names: text
+        student_names: text,
+        tier_student_count: tierInput ? tierInput.value : '',
+        attendance_time: attTimeInput ? attTimeInput.value : ''
       });
       fetch("{% url 'attendance_preview' %}", {
         method: 'POST',
@@ -584,7 +653,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (data.error) { alert(data.error); return; }
         previewTbody.innerHTML = '';
         previewCount.textContent = data.count;
-        previewHint.textContent = `正式在读 ${data.enrolled_count} 人 · 当前单价 ¥${Number(data.current_unit_price).toFixed(2)}/人/节`;
+        previewHint.textContent = `本节定档 ${data.enrolled_count} 人 · 适用单价 ¥${Number(data.current_unit_price).toFixed(2)}/人/节`;
         (data.items || []).forEach(item => {
           const tr = document.createElement('tr');
           let matchHtml = '';
