@@ -266,5 +266,59 @@ if os.getenv('USE_X_FORWARDED_PROTO', 'False').strip().lower() == 'true':
     USE_X_FORWARDED_HOST = True
 
 SIMPLEUI_LOGO = '/static/images/班徽透明底.png'
+SIMPLEUI_DEFAULT_THEME = 'academy.css'
+SIMPLEUI_INDEX = '/'
 SIMPLEUI_HOME_INFO = False
 SIMPLEUI_ANALYSIS = False
+SIMPLEUI_HOME_QUICK = True
+SIMPLEUI_HOME_ACTION = True
+SIMPLEUI_CONFIG = {
+    'system_keep': False,
+    'menu_display': ['前台工作台', '教务与报名', '签到与计费', '账号与权限'],
+    'dynamic': True,
+    'menus': [
+        {
+            'name': '前台工作台',
+            'icon': 'fas fa-compass',
+            'models': [
+                {'name': '返回系统首页', 'icon': 'fas fa-home', 'url': '/'},
+                {'name': '运营总览', 'icon': 'fas fa-chart-line', 'url': '/admin-dashboard/'},
+                {'name': '账号与课程分配', 'icon': 'fas fa-users-cog', 'url': '/users/'},
+                {'name': '单价规则配置', 'icon': 'fas fa-tags', 'url': '/rate-rules/'},
+                {'name': '月度账单汇总', 'icon': 'fas fa-file-invoice-dollar', 'url': '/monthly-bills/'},
+            ],
+        },
+        {
+            'app': 'home',
+            'name': '教务与报名',
+            'icon': 'fas fa-school',
+            'models': [
+                {'name': '课程列表', 'icon': 'fas fa-book-open', 'url': 'home/course/'},
+                {'name': '教师列表', 'icon': 'fas fa-chalkboard-teacher', 'url': 'home/professor/'},
+                {'name': '学生列表', 'icon': 'fas fa-user-graduate', 'url': 'home/student/'},
+                {'name': '课程报名', 'icon': 'fas fa-id-card', 'url': 'home/courseenrollment/'},
+            ],
+        },
+        {
+            'app': 'home',
+            'name': '签到与计费',
+            'icon': 'fas fa-calculator',
+            'models': [
+                {'name': '课次列表', 'icon': 'fas fa-calendar-alt', 'url': 'home/session/'},
+                {'name': '考勤记录', 'icon': 'fas fa-clipboard-check', 'url': 'home/attendance/'},
+                {'name': '课次计费快照', 'icon': 'fas fa-yen-sign', 'url': 'home/sessionfee/'},
+                {'name': '人数-单价规则', 'icon': 'fas fa-layer-group', 'url': 'home/attendanceraterule/'},
+                {'name': '课程时间段', 'icon': 'fas fa-clock', 'url': 'home/coursetimeslot/'},
+            ],
+        },
+        {
+            'app': 'auth',
+            'name': '账号与权限',
+            'icon': 'fas fa-user-shield',
+            'models': [
+                {'name': '系统用户', 'icon': 'fas fa-user', 'url': 'auth/user/'},
+                {'name': '权限组', 'icon': 'fas fa-users', 'url': 'auth/group/'},
+            ],
+        },
+    ],
+}

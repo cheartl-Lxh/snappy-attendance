@@ -256,6 +256,19 @@ class PermissionAndExportTest(TestCase):
         self.assertEqual(self.client.get(reverse('user_management')).status_code, 200)
         self.assertEqual(self.client.get(reverse('rate_rules')).status_code, 200)
         self.assertEqual(self.client.get(reverse('register')).status_code, 200)
+        # 验证后台数据表与主题加载正常
+        for admin_path in (
+            '/admin/',
+            '/admin/home/course/',
+            '/admin/home/student/',
+            '/admin/home/courseenrollment/',
+            '/admin/home/session/',
+            '/admin/home/attendance/',
+            '/admin/home/attendanceraterule/',
+            '/admin/home/sessionfee/',
+            '/admin/home/professor/',
+        ):
+            self.assertEqual(self.client.get(admin_path).status_code, 200, f"Failed {admin_path}")
 
     def test_permission_isolation_returns_403(self):
         # 未登录跳登录页
