@@ -49,6 +49,13 @@ def _style_sheet(ws, money_headers=None, date_headers=None):
         ws.column_dimensions[col_letter].width = min(max(max_w + 3, 10), 48)
 
 
+def _safe_cell_value(val):
+    """防 Excel 公式注入：对以公式引导符开头的字符串前置单引号。"""
+    if isinstance(val, str) and val and val[0] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + val
+    return val
+
+
 def _write_table_sheet(wb, title, headers, rows, total_row=None, money_headers=None, date_headers=None):
     ws = wb.create_sheet(title=title[:31])
     ws.append(headers)
@@ -58,10 +65,10 @@ def _write_table_sheet(wb, title, headers, rows, total_row=None, money_headers=N
         return ws
 
     for r in rows:
-        ws.append([r.get(h, '') for h in headers])
+        ws.append([_safe_cell_value(r.get(h, '')) for h in headers])
 
     if total_row is not None:
-        ws.append([total_row.get(h, '') for h in headers])
+        ws.append([_safe_cell_value(total_row.get(h, '')) for h in headers])
         last_row = ws.max_row
         bold = Font(bold=True)
         for col_idx in range(1, len(headers) + 1):

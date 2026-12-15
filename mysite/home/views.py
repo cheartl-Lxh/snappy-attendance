@@ -14,7 +14,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Count, Max, Q
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -161,14 +161,14 @@ def refresh_captcha(request):
 
 
 def jarge_captcha(captchaStr, captchaHashkey):
-    """验证验证码是否正确"""
+    """验证验证码并一次性消费，防止同一验证码在过期前被重复重放。"""
     if captchaStr and captchaHashkey:
-        try:
-            get_captcha = CaptchaStore.objects.get(hashkey=captchaHashkey)
-            if get_captcha.response == captchaStr.lower():
-                return True
-        except CaptchaStore.DoesNotExist:
-            return False
+        deleted, _ = CaptchaStore.objects.filter(
+            hashkey=captchaHashkey,
+            response=captchaStr.strip().lower(),
+            expiration__gt=timezone.now(),
+        ).delete()
+        return deleted > 0
     return False
 
 
@@ -227,8 +227,8 @@ def userauth(request):
     if request.method != 'POST':
         return redirect('login')
 
-    username = request.POST.get('username')
-    password = request.POST.get('password')
+    username = (request.POST.get('username') or '').strip()
+    password = request.POST.get('password') or ''
     captcha_str = request.POST.get('captcha')
     hashkey = request.POST.get('hashkey')
 
@@ -236,17 +236,23 @@ def userauth(request):
         return render(
             request,
             'home/login.html',
-            {'message': {'msg': '验证码错误!!!'}, 'captcha': captcha()},
+            {'message': {'msg': '验证码错误或已过期，请重新输入'}, 'username': username, 'captcha': captcha()},
         )
 
     user = authenticate(username=username, password=password)
     if user:
         auth_login(request, user)
         return redirect('home')
+
+    existing = User.objects.filter(username=username).first()
+    if existing and not existing.is_active and existing.check_password(password):
+        err_msg = '该账号已被管理员停用，请联系管理员重新启用'
+    else:
+        err_msg = '用户名或密码错误'
     return render(
         request,
         'home/login.html',
-        {'message': {'msg': '用户名或密码错误!!!'}, 'captcha': captcha()},
+        {'message': {'msg': err_msg}, 'username': username, 'captcha': captcha()},
     )
 
 
@@ -329,6 +335,8 @@ class UserManagementView(LoginRequiredMixin, View):
             description = (request.POST.get('description') or '').strip()
             if len(course_name) < 2:
                 messages.error(request, "课程名称至少2个字符")
+            elif Course.objects.filter(course_name__iexact=course_name).exists():
+                messages.warning(request, f"课程「{course_name}」已存在，请勿重复创建")
             else:
                 Course.objects.create(course_name=course_name, description=description)
                 messages.success(request, f"已创建课程：{course_name}")
@@ -385,10 +393,33 @@ class AdminDashboardView(LoginRequiredMixin, View):
         if start_date and end_date:
             sessions_qs = sessions_qs.filter(date__range=[start_date, end_date])
 
-        context['total_courses'] = courses_qs.count()
+        courses_list = list(courses_qs.order_by('course_name'))
+        all_filtered_sessions = list(
+            sessions_qs.select_related('course', 'fee_calculation')
+            .prefetch_related('attendance_records')
+            .order_by('-date', '-session_number')
+        )
+
+        context['total_courses'] = len(courses_list)
         context['total_professors'] = Professor.objects.count()
-        context['total_sessions'] = sessions_qs.count()
-        context['total_attendance_records'] = Attendance.objects.filter(session__in=sessions_qs).count()
+        context['total_sessions'] = len(all_filtered_sessions)
+        context['total_attendance_records'] = sum(len(s.attendance_records.all()) for s in all_filtered_sessions)
+
+        active_enroll_map = dict(
+            CourseEnrollment.objects.filter(
+                course__in=courses_list,
+                enrollment_type='regular',
+                status='active',
+                student__status='active',
+            )
+            .values('course_id')
+            .annotate(cnt=Count('id'))
+            .values_list('course_id', 'cnt')
+        )
+
+        sessions_by_course = {}
+        for sess in all_filtered_sessions:
+            sessions_by_course.setdefault(sess.course_id, []).append(sess)
 
         course_attendance = []
         chart_data = {
@@ -399,18 +430,21 @@ class AdminDashboardView(LoginRequiredMixin, View):
             'fee_data': [],
         }
 
-        for course in courses_qs:
-            course_sessions = list(Session.objects.filter(course=course).select_related('fee_calculation'))
-            attended_students = Attendance.objects.filter(
-                session__course=course,
-                status__in=['present', 'late'],
-                is_trial=False,
-            ).count()
-            denom = sum(
-                (s.fee_calculation.enrolled_count if getattr(s, 'fee_calculation', None) else s.attendance_records.filter(is_trial=False).count())
-                for s in course_sessions
-            )
-            total_students = course.active_regular_enrollment_count()
+        for course in courses_list:
+            course_sessions = sessions_by_course.get(course.id, [])
+            attended_students = 0
+            denom = 0
+            total_fee = Decimal('0.00')
+            for sess in course_sessions:
+                recs = list(sess.attendance_records.all())
+                non_trial = [r for r in recs if not r.is_trial]
+                attended_students += sum(1 for r in non_trial if r.status in BILLABLE_STATUSES)
+                fee_obj = getattr(sess, 'fee_calculation', None)
+                denom += fee_obj.enrolled_count if fee_obj else len(non_trial)
+                if fee_obj and fee_obj.calculated_fee is not None:
+                    total_fee += fee_obj.calculated_fee
+
+            total_students = active_enroll_map.get(course.id, 0)
             attendance_rate = (attended_students / denom * 100) if denom > 0 else 0
 
             course_attendance.append({
@@ -425,12 +459,6 @@ class AdminDashboardView(LoginRequiredMixin, View):
             chart_data['attendance_rates'].append(round(attendance_rate, 2))
             chart_data['total_students'].append(total_students)
             chart_data['attended_students'].append(attended_students)
-
-            total_fee = Decimal('0.00')
-            for sess in course_sessions:
-                fee_obj = getattr(sess, 'fee_calculation', None)
-                if fee_obj and fee_obj.calculated_fee is not None:
-                    total_fee += fee_obj.calculated_fee
             chart_data['fee_data'].append(round(float(total_fee), 2))
 
         context['course_attendance'] = course_attendance
@@ -439,7 +467,7 @@ class AdminDashboardView(LoginRequiredMixin, View):
         context['selected_professor'] = int(professor_id) if professor_id and professor_id.isdigit() else None
         context['start_date'] = start_date
         context['end_date'] = end_date
-        context['filtered_sessions'] = sessions_qs.order_by('-date', '-session_number')[:200]
+        context['filtered_sessions'] = all_filtered_sessions[:200]
 
         return render(request, self.template_name, context)
 
@@ -594,38 +622,36 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
     def _handle_no_course_selected(self, context, classes):
         all_sessions = []
         total_fee = Decimal('0.00')
-        for course in classes:
-            sessions = (
-                Session.objects.filter(course=course)
-                .select_related('fee_calculation')
-                .prefetch_related('attendance_records')
-                .order_by('-date', '-session_number')
+        sessions_qs = (
+            Session.objects.filter(course__in=classes)
+            .select_related('course', 'fee_calculation')
+            .prefetch_related('attendance_records')
+            .order_by('-date', '-session_number')
+        )
+        for session in sessions_qs:
+            records = list(session.attendance_records.all())
+            non_trial_count = sum(1 for r in records if not r.is_trial)
+            attended_count = sum(
+                1 for r in records
+                if r.status in BILLABLE_STATUSES and not r.is_trial
             )
-            for session in sessions:
-                records = list(session.attendance_records.all())
-                non_trial_count = sum(1 for r in records if not r.is_trial)
-                attended_count = sum(
-                    1 for r in records
-                    if r.status in BILLABLE_STATUSES and not r.is_trial
-                )
-                fee_obj = getattr(session, 'fee_calculation', None)
-                total_students = (fee_obj.enrolled_count if fee_obj and fee_obj.enrolled_count else None) or session.tier_student_count or non_trial_count
-                absent_count = max(total_students - attended_count, 0)
-                fee = fee_obj.calculated_fee if fee_obj else Decimal('0.00')
-                attendance_rate = (attended_count / total_students * 100) if total_students > 0 else 0
-                total_fee += fee
-                all_sessions.append({
-                    'course': course,
-                    'session': session,
-                    'total_students': total_students,
-                    'attended_count': attended_count,
-                    'absent_count': absent_count,
-                    'attendance_rate': attendance_rate,
-                    'fee': float(fee),
-                })
+            fee_obj = getattr(session, 'fee_calculation', None)
+            total_students = (fee_obj.enrolled_count if fee_obj and fee_obj.enrolled_count else None) or session.tier_student_count or non_trial_count
+            absent_count = max(total_students - attended_count, 0)
+            fee = fee_obj.calculated_fee if fee_obj else Decimal('0.00')
+            attendance_rate = (attended_count / total_students * 100) if total_students > 0 else 0
+            total_fee += fee
+            all_sessions.append({
+                'course': session.course,
+                'session': session,
+                'total_students': total_students,
+                'attended_count': attended_count,
+                'absent_count': absent_count,
+                'attendance_rate': attendance_rate,
+                'fee': float(fee),
+            })
 
-        all_sessions.sort(key=lambda x: (x['session'].date, x['session'].session_number), reverse=True)
-        context['all_sessions'] = all_sessions
+        context['all_sessions'] = all_sessions[:200]
         context['all_sessions_total_fee'] = round(float(total_fee), 2)
 
     def _handle_pagination(self, request, context):
@@ -1020,15 +1046,25 @@ def attendance_preview(request):
             pass
 
     names = parse_student_names(names_text)
+    matched_students = list(
+        Student.objects.filter(name__in=names)
+        .prefetch_related('enrollments__course')
+        .order_by('id')
+    )
+    students_by_name = {}
+    for st in matched_students:
+        students_by_name.setdefault(st.name, []).append(st)
+
     items = []
     non_trial_count = 0
     for idx, name in enumerate(names):
-        matches = list(Student.objects.filter(name=name).prefetch_related('enrollments__course').order_by('id'))
+        matches = students_by_name.get(name, [])
         candidates = []
         enrolled_match = None
         for m in matches:
-            enr = CourseEnrollment.objects.filter(student=m, course=course).first()
-            course_names = [e.course.course_name for e in m.enrollments.all()[:5]]
+            enrs = list(m.enrollments.all())
+            enr = next((e for e in enrs if e.course_id == course.id), None)
+            course_names = [e.course.course_name for e in enrs[:5]]
             cand = {
                 'id': m.id,
                 'student_no': m.student_no or '',

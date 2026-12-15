@@ -2,7 +2,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 from io import BytesIO
 
+from captcha.models import CaptchaStore
 from django.contrib.auth.models import User
+from django.db import IntegrityError, transaction
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -18,12 +20,13 @@ from .models import (
     SessionFee,
     Student,
 )
+from .utils.excel_export import _safe_cell_value
 from .utils.fee_calculation import (
     calculate_session_fee,
     compute_session_billing,
     select_price_per_student,
 )
-from .views import parse_student_names
+from .views import jarge_captcha, parse_student_names
 
 
 class PureBillingEngineTest(TestCase):
@@ -426,3 +429,41 @@ class PermissionAndExportTest(TestCase):
         )
         self.assertEqual(empty_summary.status_code, 200)
         self.assertContains(empty_summary, '暂无符合条件的费用明细')
+
+    def test_security_concurrency_and_filter_consistency(self):
+        # 1. 验证码一次性消费，禁止重放
+        hashkey = CaptchaStore.generate_key()
+        cap = CaptchaStore.objects.get(hashkey=hashkey)
+        self.assertTrue(jarge_captcha(cap.response, hashkey))
+        self.assertFalse(jarge_captcha(cap.response, hashkey))
+
+        # 2. 停用账号登录提示清晰
+        disabled_user = User.objects.create_user(username="disabled_prof", password="pw", is_active=False)
+        h2 = CaptchaStore.generate_key()
+        cap2 = CaptchaStore.objects.get(hashkey=h2)
+        login_resp = self.client.post(
+            reverse('userauth'),
+            {'username': disabled_user.username, 'password': 'pw', 'captcha': cap2.response, 'hashkey': h2},
+        )
+        self.assertContains(login_resp, '已被管理员停用')
+
+        # 3. Excel 公式注入转义，负数/正常数字不受影响
+        self.assertEqual(_safe_cell_value('=cmd|"/c calc"!A0'), '\'=cmd|"/c calc"!A0')
+        self.assertEqual(_safe_cell_value('+1+1'), "'+1+1")
+        self.assertEqual(_safe_cell_value(-95.0), -95.0)
+        self.assertEqual(_safe_cell_value('张三'), '张三')
+
+        # 4. 同课程课次编号唯一约束
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Session.objects.create(course=self.course_b, date=date(2026, 9, 11), session_number=self.session_b.session_number)
+
+        # 5. 禁止重复创建同名课程
+        self.client.force_login(self.admin)
+        self.client.post(reverse('user_management'), {'action': 'create_course', 'course_name': 'A课程'})
+        self.assertEqual(Course.objects.filter(course_name='A课程').count(), 1)
+
+        # 6. AdminDashboard 图表严格遵循日期筛选口径（2026-09 有 ¥95.00，2025-01 应为 ¥0.00）
+        dash_filtered = self.client.get(f"{reverse('admin_dashboard')}?start_date=2025-01-01&end_date=2025-01-31")
+        self.assertEqual(dash_filtered.status_code, 200)
+        chart_data = dash_filtered.context['chart_data']
+        self.assertEqual(sum(chart_data['fee_data']), 0.0)

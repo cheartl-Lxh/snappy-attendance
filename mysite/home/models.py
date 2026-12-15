@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, transaction
 from django.conf import settings
 from django.core.validators import MinLengthValidator
 from django.utils import timezone
@@ -8,18 +8,19 @@ from decimal import Decimal
 
 class SessionManager(models.Manager):
     def create_new_session(self, course, session_date, start_time=None, end_time=None, notes='', tier_student_count=None):
-        """创建新课程会话，自动递增同一课程的课次编号。"""
-        last_session = self.filter(course=course).order_by('session_number').last()
-        next_session_number = last_session.session_number + 1 if last_session else 1
-        return self.create(
-            course=course,
-            date=session_date,
-            session_number=next_session_number,
-            start_time=start_time,
-            end_time=end_time,
-            notes=notes,
-            tier_student_count=tier_student_count,
-        )
+        """创建新课程会话，在事务内原子递增同一课程的课次编号。"""
+        with transaction.atomic():
+            Course.objects.select_for_update().filter(pk=course.pk).exists()
+            max_num = self.filter(course=course).aggregate(m=models.Max('session_number'))['m'] or 0
+            return self.create(
+                course=course,
+                date=session_date,
+                session_number=max_num + 1,
+                start_time=start_time,
+                end_time=end_time,
+                notes=notes,
+                tier_student_count=tier_student_count,
+            )
 
 
 class Course(models.Model):
@@ -217,6 +218,12 @@ class Session(models.Model):
         ordering = ['-date', '-session_number']
         verbose_name = "课次"
         verbose_name_plural = "课次列表"
+        constraints = [
+            models.UniqueConstraint(
+                fields=['course', 'session_number'],
+                name='uniq_course_session_number',
+            )
+        ]
 
 
 class Attendance(models.Model):

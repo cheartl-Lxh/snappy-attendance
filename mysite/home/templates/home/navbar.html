@@ -58,6 +58,7 @@
               <i class="fas fa-sliders-h me-1"></i>更多工具
             </a>
             <ul class="dropdown-menu shadow-sm border">
+              <li><a class="dropdown-item" href="{% url 'professor_dashboard' %}"><i class="fas fa-chalkboard-teacher me-2 text-muted"></i>录入工作台</a></li>
               <li><a class="dropdown-item" href="{% url 'fee_calculation' %}"><i class="fas fa-calculator me-2 text-muted"></i>课次核对与重算</a></li>
               <li><a class="dropdown-item" href="{% url 'student_fee_summary' %}"><i class="fas fa-user-graduate me-2 text-muted"></i>学生个人明细</a></li>
               <li><a class="dropdown-item" href="{% url 'export_excel' %}"><i class="fas fa-file-excel me-2 text-muted"></i>综合报表导出</a></li>

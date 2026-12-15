@@ -1,5 +1,6 @@
 
 import os
+import warnings
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -23,6 +24,8 @@ APP_NAME = os.getenv('APP_NAME', '学生签到计费管理系统')
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv('SECRET_KEY') or 'django-insecure-local-dev-key-change-in-production'
+if APP_MODE == 'cloud' and SECRET_KEY.startswith('django-insecure-'):
+    warnings.warn("APP_MODE=cloud 检测到默认不安全 SECRET_KEY，请在环境变量中配置强随机密钥。", RuntimeWarning)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 _debug_env = os.getenv('DEBUG')
@@ -260,6 +263,8 @@ if extra_origins := os.getenv('CSRF_TRUSTED_ORIGINS'):
 SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE', 'False').strip().lower() == 'true'
 CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', 'False').strip().lower() == 'true'
 CSRF_COOKIE_SAMESITE = os.getenv('CSRF_COOKIE_SAMESITE', 'Lax')
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'SAMEORIGIN'
 
 if os.getenv('USE_X_FORWARDED_PROTO', 'False').strip().lower() == 'true':
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

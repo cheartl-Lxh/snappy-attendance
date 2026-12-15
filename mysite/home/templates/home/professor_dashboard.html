@@ -197,11 +197,13 @@
             </div>
           </div>
 
+          <div id="preview_error" class="alert alert-warning sa-alert small py-2 mb-3" style="display:none;"></div>
+
           <div class="d-flex flex-wrap gap-2">
             <button type="button" id="btn_preview_names" class="btn btn-outline-primary">
               <i class="fas fa-search me-1"></i>预览名单（防重名/标记试听）
             </button>
-            <button type="submit" class="btn btn-success px-4">
+            <button type="submit" id="btn_submit_bulk" class="btn btn-success px-4">
               <i class="fas fa-check-circle me-1"></i>确认录入并计费
             </button>
           </div>
@@ -635,17 +637,37 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   });
 
-  // 粘贴名单预览
+  // 粘贴名单预览（安全 DOM 创建，避免 XSS + 去除生硬 alert）
   const btnPreview = document.getElementById('btn_preview_names');
   const previewPanel = document.getElementById('preview_panel');
   const previewTbody = document.getElementById('preview_tbody');
   const previewCount = document.getElementById('preview_count');
   const previewHint = document.getElementById('preview_tier_hint');
+  const previewError = document.getElementById('preview_error');
+  const bulkForm = document.getElementById('bulk_attendance_form');
+  const bulkSubmitBtn = document.getElementById('btn_submit_bulk');
+
+  function showPreviewErr(msg) {
+    if (!previewError) return;
+    previewError.textContent = msg;
+    previewError.style.display = 'block';
+  }
+  function clearPreviewErr() {
+    if (previewError) { previewError.textContent = ''; previewError.style.display = 'none'; }
+  }
+
+  if (bulkForm && bulkSubmitBtn) {
+    bulkForm.addEventListener('submit', function() {
+      bulkSubmitBtn.disabled = true;
+      bulkSubmitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>正在录入...';
+    });
+  }
 
   if (btnPreview) {
     btnPreview.addEventListener('click', function() {
+      clearPreviewErr();
       const text = namesTextarea.value.trim();
-      if (!text) { alert('请先粘贴学生姓名'); return; }
+      if (!text) { showPreviewErr('请先在上方粘贴学生姓名'); return; }
       const csrf = document.querySelector('#bulk_attendance_form input[name="csrfmiddlewaretoken"]').value;
       const body = new URLSearchParams({
         course_id: '{{ selected_course.id|default:"" }}',
@@ -661,39 +683,85 @@ document.addEventListener('DOMContentLoaded', function() {
       })
       .then(r => r.json())
       .then(data => {
-        if (data.error) { alert(data.error); return; }
+        if (data.error) { showPreviewErr(data.error); return; }
         previewTbody.innerHTML = '';
         previewCount.textContent = data.count;
         previewHint.textContent = `本节定档 ${data.enrolled_count} 人 · 适用单价 ¥${Number(data.current_unit_price).toFixed(2)}/人/节`;
         (data.items || []).forEach(item => {
           const tr = document.createElement('tr');
-          let matchHtml = '';
+
+          const tdInc = document.createElement('td');
+          tdInc.className = 'text-center';
+          const chkInc = document.createElement('input');
+          chkInc.type = 'checkbox';
+          chkInc.className = 'form-check-input';
+          chkInc.name = `include_${item.index}`;
+          chkInc.value = '1';
+          chkInc.checked = true;
+          tdInc.appendChild(chkInc);
+
+          const tdName = document.createElement('td');
+          tdName.className = 'fw-semibold';
+          tdName.textContent = item.name;
+
+          const tdMatch = document.createElement('td');
           if (item.match_state === 'new') {
-            matchHtml = `<input type="hidden" name="resolved_id_${item.index}" value="new"><span class="sa-badge sa-badge-sage">新学生（自动建档并入班）</span>`;
+            const hid = document.createElement('input');
+            hid.type = 'hidden';
+            hid.name = `resolved_id_${item.index}`;
+            hid.value = 'new';
+            const badge = document.createElement('span');
+            badge.className = 'sa-badge sa-badge-sage';
+            badge.textContent = '新学生（自动建档并入班）';
+            tdMatch.appendChild(hid);
+            tdMatch.appendChild(badge);
           } else {
-            const opts = item.candidates.map(c => {
-              const sel = String(c.id) === String(item.default_resolved) ? 'selected' : '';
-              const tag = c.in_course ? '本班学生' : `跨班(${c.courses.join(',') || '未分班'})`;
+            if (item.match_state === 'ambiguous') {
+              const warnDiv = document.createElement('div');
+              warnDiv.className = 'small fw-semibold mb-1';
+              warnDiv.style.color = 'var(--sa-amber)';
+              warnDiv.textContent = '⚠ 重名提醒，请确认具体学生：';
+              tdMatch.appendChild(warnDiv);
+            }
+            const sel = document.createElement('select');
+            sel.name = `resolved_id_${item.index}`;
+            sel.className = 'form-select form-select-sm';
+            (item.candidates || []).forEach(c => {
+              const opt = document.createElement('option');
+              opt.value = c.id;
+              if (String(c.id) === String(item.default_resolved)) opt.selected = true;
+              const tag = c.in_course ? '本班学生' : `跨班(${(c.courses || []).join(',') || '未分班'})`;
               const phoneTxt = c.phone ? ` · ${c.phone}` : '';
-              return `<option value="${c.id}" ${sel}>${c.student_no} ${item.name} [${tag}${phoneTxt}]</option>`;
-            }).join('');
-            const warn = item.match_state === 'ambiguous'
-              ? '<div class="small fw-semibold mb-1" style="color:var(--sa-amber);"><i class="fas fa-exclamation-triangle me-1"></i>重名提醒，请确认具体学生：</div>'
-              : '';
-            matchHtml = `${warn}<select name="resolved_id_${item.index}" class="form-select form-select-sm">${opts}<option value="new">+ 新建同名学生</option></select>`;
+              opt.textContent = `${c.student_no} ${item.name} [${tag}${phoneTxt}]`;
+              sel.appendChild(opt);
+            });
+            const newOpt = document.createElement('option');
+            newOpt.value = 'new';
+            newOpt.textContent = '+ 新建同名学生';
+            sel.appendChild(newOpt);
+            tdMatch.appendChild(sel);
           }
-          tr.innerHTML = `
-            <td class="text-center"><input type="checkbox" class="form-check-input" name="include_${item.index}" value="1" checked></td>
-            <td class="fw-semibold">${item.name}</td>
-            <td>${matchHtml}</td>
-            <td class="text-center"><input type="checkbox" class="form-check-input" name="is_trial_${item.index}" value="1" ${item.default_trial ? 'checked' : ''}></td>
-          `;
+
+          const tdTrial = document.createElement('td');
+          tdTrial.className = 'text-center';
+          const chkTrial = document.createElement('input');
+          chkTrial.type = 'checkbox';
+          chkTrial.className = 'form-check-input';
+          chkTrial.name = `is_trial_${item.index}`;
+          chkTrial.value = '1';
+          chkTrial.checked = !!item.default_trial;
+          tdTrial.appendChild(chkTrial);
+
+          tr.appendChild(tdInc);
+          tr.appendChild(tdName);
+          tr.appendChild(tdMatch);
+          tr.appendChild(tdTrial);
           previewTbody.appendChild(tr);
         });
         previewConfirmed.value = '1';
         previewPanel.style.display = 'block';
       })
-      .catch(() => alert('预览解析失败，请稍后重试'));
+      .catch(() => showPreviewErr('预览解析失败，请稍后重试'));
     });
   }
   // 课次名单批量展开 / 收起

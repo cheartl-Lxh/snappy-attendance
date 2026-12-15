@@ -103,7 +103,7 @@ def calculate_session_fee(session, force_recompute_tier=False):
     3. 补录不改变已定单价：已有有效单价快照时沿用原单价，仅更新计费人数与总额。
     4. 试听与无人签到均为 0 元，不做任何兜底计费。
     """
-    from ..models import SessionFee
+    from ..models import Attendance, SessionFee
 
     with transaction.atomic():
         existing_fee = SessionFee.objects.filter(session=session).first()
@@ -133,14 +133,21 @@ def calculate_session_fee(session, force_recompute_tier=False):
 
         total_fee = compute_session_billing(tier_count, billable_count, unit_price)
 
+        changed_records = []
         for r in records:
             if r.status in BILLABLE_STATUSES and not r.is_trial:
-                r.unit_price = unit_price
-                r.calculated_fee = unit_price
+                target_price = unit_price
+                target_fee = unit_price
             else:
-                r.unit_price = Decimal('0.00')
-                r.calculated_fee = Decimal('0.00')
-            r.save(update_fields=['unit_price', 'calculated_fee'])
+                target_price = Decimal('0.00')
+                target_fee = Decimal('0.00')
+            if r.unit_price != target_price or r.calculated_fee != target_fee:
+                r.unit_price = target_price
+                r.calculated_fee = target_fee
+                changed_records.append(r)
+
+        if changed_records:
+            Attendance.objects.bulk_update(changed_records, ['unit_price', 'calculated_fee'])
 
         if billable_count == 0:
             notes = f"定档人数: {tier_count}人, 无计费签到记录, 总费用: ¥0.00"
