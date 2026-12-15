@@ -6,7 +6,7 @@ from captcha.models import CaptchaStore
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.test import Client, TestCase
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 import openpyxl
 
@@ -467,3 +467,47 @@ class PermissionAndExportTest(TestCase):
         self.assertEqual(dash_filtered.status_code, 200)
         chart_data = dash_filtered.context['chart_data']
         self.assertEqual(sum(chart_data['fee_data']), 0.0)
+
+    def test_self_service_password_change_and_removed_legacy_routes(self):
+        # 未登录跳转登录页
+        anon_resp = self.client.get(reverse('change_password'))
+        self.assertEqual(anon_resp.status_code, 302)
+
+        # 教师可进入改密页，旧密码错误时不修改
+        self.client.force_login(self.prof_a_user)
+        get_resp = self.client.get(reverse('change_password'))
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, '修改登录密码')
+        self.assertContains(get_resp, '改密')
+
+        bad_resp = self.client.post(
+            reverse('change_password'),
+            {
+                'old_password': 'wrong_password',
+                'new_password1': 'NewStrongPass#2026',
+                'new_password2': 'NewStrongPass#2026',
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.prof_a_user.refresh_from_db()
+        self.assertTrue(self.prof_a_user.check_password('pw'))
+
+        # 输入正确旧密码可改密，且保持登录态不掉线
+        ok_resp = self.client.post(
+            reverse('change_password'),
+            {
+                'old_password': 'pw',
+                'new_password1': 'NewStrongPass#2026',
+                'new_password2': 'NewStrongPass#2026',
+            },
+        )
+        self.assertRedirects(ok_resp, reverse('home'))
+        self.prof_a_user.refresh_from_db()
+        self.assertTrue(self.prof_a_user.check_password('NewStrongPass#2026'))
+        # 验证会话未掉线
+        self.assertEqual(self.client.get(reverse('professor_dashboard')).status_code, 200)
+
+        # 旧版死路由已彻底清理
+        for legacy_name in ('attendance_management', 'professor_attendance', 'confirmation'):
+            with self.assertRaises(NoReverseMatch):
+                reverse(legacy_name)
