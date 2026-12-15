@@ -370,6 +370,19 @@ html, body {
   background-color: #faf9f4;
 }
 
+.sa-scroll-table {
+  max-height: 360px;
+  overflow-y: auto;
+  border-top: 1px solid var(--sa-border);
+}
+
+.sa-scroll-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: inset 0 -1px 0 var(--sa-border);
+}
+
 /* 柔和状态徽章 */
 .sa-badge {
   display: inline-flex;

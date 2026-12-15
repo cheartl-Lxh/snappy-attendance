@@ -18,15 +18,16 @@
         <form method="post">
           {% csrf_token %}
           <div class="row g-3 mb-3">
-            <div class="col-md-6">
+            <div class="{% if is_admin_user %}col-md-6{% else %}col-12{% endif %}">
               <label class="form-label">选择课程（可选）</label>
               <select name="course_id" class="form-select">
-                <option value="">-- 全部所辖课程 --</option>
+                <option value="">-- {% if is_admin_user %}全部课程{% else %}全部我的课程{% endif %} --</option>
                 {% for c in courses %}
                 <option value="{{ c.id }}" {% if selected_course_id|stringformat:"s" == c.id|stringformat:"s" %}selected{% endif %}>{{ c.course_name }}</option>
                 {% endfor %}
               </select>
             </div>
+            {% if is_admin_user %}
             <div class="col-md-6">
               <label class="form-label">选择教师（可选）</label>
               <select name="professor_id" class="form-select">
@@ -36,6 +37,7 @@
                 {% endfor %}
               </select>
             </div>
+            {% endif %}
           </div>
           <div class="row g-3 mb-3">
             <div class="col-md-6">

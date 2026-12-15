@@ -80,7 +80,7 @@
   <div class="sa-card-body">
     <form method="post" action="{% url 'export_selected_sessions' %}">
       {% csrf_token %}
-      <div class="table-responsive">
+      <div class="table-responsive sa-scroll-table">
         <table class="table sa-table align-middle">
           <thead>
             <tr>
@@ -121,7 +121,7 @@
       </div>
       {% if filtered_sessions %}
       <div class="text-end mt-3">
-        <button type="submit" class="btn btn-success"><i class="fas fa-file-excel me-1"></i>导出选中课次为 Excel</button>
+        <button type="submit" class="btn btn-success"><i class="fas fa-file-excel me-1"></i>导出选中课次为 Excel <span id="selected_sess_count" class="badge bg-light text-dark ms-1 sa-num">0</span></button>
       </div>
       {% endif %}
     </form>
@@ -135,16 +135,31 @@
 <script>
   document.addEventListener('DOMContentLoaded', function () {
     const chkAll = document.getElementById('chk_all');
+    const sessChecks = Array.from(document.querySelectorAll('input[name="session_ids"]'));
+    const countBadge = document.getElementById('selected_sess_count');
+    function updateSessCount() {
+      if (countBadge) countBadge.textContent = sessChecks.filter(el => el.checked).length;
+    }
     if (chkAll) {
       chkAll.addEventListener('change', function () {
-        document.querySelectorAll('input[name="session_ids"]').forEach(el => el.checked = chkAll.checked);
+        sessChecks.forEach(el => el.checked = chkAll.checked);
+        updateSessCount();
       });
     }
+    sessChecks.forEach(el => el.addEventListener('change', updateSessCount));
 
     const chartData = JSON.parse(document.getElementById('chart-data').textContent);
     const courseNames = chartData.course_names || [];
     const rates = chartData.attendance_rates || [];
     const fees = chartData.fee_data || [];
+
+    if (!courseNames.length) {
+      ['attendanceChart', 'feeChart'].forEach(id => {
+        const box = document.getElementById(id);
+        if (box) box.innerHTML = '<div class="sa-empty h-100 d-flex flex-column justify-content-center"><div class="sa-empty-icon"><i class="fas fa-chart-bar"></i></div><div class="small">暂无课程考勤与计费统计数据</div></div>';
+      });
+      return;
+    }
 
     if (typeof echarts !== 'undefined') {
       const attChart = echarts.init(document.getElementById('attendanceChart'));

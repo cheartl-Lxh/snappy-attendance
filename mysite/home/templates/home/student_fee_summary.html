@@ -37,7 +37,7 @@
         <div class="col-md-4">
           <label class="form-label">选择课程（可选）</label>
           <select name="course_id" class="form-select">
-            <option value="">-- 所有所辖课程 --</option>
+            <option value="">-- {% if is_admin_user %}全部课程{% else %}全部我的课程{% endif %} --</option>
             {% for c in courses %}
             <option value="{{ c.id }}" {% if course_id|stringformat:"s" == c.id|stringformat:"s" %}selected{% endif %}>{{ c.course_name }}</option>
             {% endfor %}
@@ -75,7 +75,7 @@
     <h5 class="sa-card-title"><i class="fas fa-user-graduate text-primary"></i>{{ student.name }} ({{ student.student_no }}) 的费用明细</h5>
     <span class="sa-badge sa-badge-sage sa-num">合计 ¥{{ total_share|floatformat:2 }}</span>
   </div>
-  <div class="table-responsive">
+  <div class="table-responsive sa-scroll-table">
     <table class="table sa-table">
       <thead><tr><th>课程</th><th>日期</th><th class="text-end">课次</th><th class="text-end">本节总额(元)</th><th class="text-end">计费人数</th><th class="text-end">个人费用(元)</th></tr></thead>
       <tbody>
@@ -91,6 +91,14 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+</div>
+{% elif searched %}
+<div class="sa-card">
+  <div class="sa-empty">
+    <div class="sa-empty-icon"><i class="fas fa-user-slash"></i></div>
+    <div class="fw-semibold mb-1">{{ student.name }} 暂无符合条件的费用明细</div>
+    <div class="small">请调整课程或日期区间后重试。</div>
   </div>
 </div>
 {% endif %}

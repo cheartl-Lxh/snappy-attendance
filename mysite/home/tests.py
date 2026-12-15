@@ -376,3 +376,53 @@ class PermissionAndExportTest(TestCase):
 
         self.client.post(reverse('rate_rules'), {'action': 'delete_rule', 'rule_id': rule.id})
         self.assertFalse(AttendanceRateRule.objects.filter(id=rule.id).exists())
+
+    def test_teacher_overview_scoping_and_ui_enhancements(self):
+        # 教师只见“我的课程总览”和所辖课程，不见其他教师课程
+        self.client.force_login(self.prof_a_user)
+        prof_dash = self.client.get(reverse('professor_dashboard'))
+        self.assertEqual(prof_dash.status_code, 200)
+        self.assertContains(prof_dash, '我的课程总览')
+        self.assertNotContains(prof_dash, '全部课程总览')
+        self.assertNotContains(prof_dash, 'B课程')
+        self.assertContains(prof_dash, 'saConfirmModal')
+
+        # 导出页教师不展示“选择教师”下拉框与他班课程
+        prof_export = self.client.get(reverse('export_excel'))
+        self.assertEqual(prof_export.status_code, 200)
+        self.assertNotContains(prof_export, '选择教师')
+        self.assertNotContains(prof_export, 'B课程')
+
+        # 管理员看到“全部课程总览”和全部课程及导出页“选择教师”
+        self.client.force_login(self.admin)
+        admin_dash = self.client.get(reverse('professor_dashboard'))
+        self.assertContains(admin_dash, '全部课程总览')
+        self.assertContains(admin_dash, 'B课程')
+        admin_export = self.client.get(reverse('export_excel'))
+        self.assertContains(admin_export, '选择教师')
+
+        # 教师查看有课次的工作台：课次名单默认折叠 + 危险操作使用二次确认属性 + 空查询提示
+        self.client.force_login(self.prof_b_user)
+        course_dash = self.client.get(f"{reverse('professor_dashboard')}?course_id={self.course_b.id}")
+        self.assertContains(course_dash, 'sa-session-students')
+        self.assertContains(course_dash, '展开全部名单')
+        self.assertContains(course_dash, 'data-confirm=')
+
+        # 月度账单空月自动展示已有考勤月份跳转提示
+        empty_bill = self.client.get(f"{reverse('monthly_bills')}?month=2026-12")
+        self.assertEqual(empty_bill.status_code, 200)
+        self.assertContains(empty_bill, '已有考勤月份')
+        self.assertContains(empty_bill, '2026-09')
+
+        # 学生费用明细无匹配记录时显示空状态
+        empty_summary = self.client.post(
+            reverse('student_fee_summary'),
+            {
+                'student_id': self.student_b.id,
+                'course_id': self.course_b.id,
+                'start_date': '2020-01-01',
+                'end_date': '2020-01-31',
+            },
+        )
+        self.assertEqual(empty_summary.status_code, 200)
+        self.assertContains(empty_summary, '暂无符合条件的费用明细')

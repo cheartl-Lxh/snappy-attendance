@@ -462,6 +462,7 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
             'classes': classes,
             'professor': professor,
             'role': _user_role(request.user),
+            'is_admin_user': _is_admin(request.user),
             'today_str': date.today().isoformat(),
             'default_attendance_str': f"{date.today().isoformat()}T08:30",
         }
@@ -1521,10 +1522,17 @@ class MonthlyBillView(LoginRequiredMixin, View):
                 request, month_str, course_id, student_query
             )
 
+        available_months = [
+            d.strftime('%Y-%m')
+            for d in Session.objects.filter(course__in=allowed_courses).dates('date', 'month', order='DESC')
+        ]
+
         return render(request, self.template_name, {
             'role': _user_role(request.user),
+            'is_admin_user': _is_admin(request.user),
             'courses': allowed_courses.order_by('course_name'),
             'month': month_str,
+            'available_months': available_months,
             'selected_course_id': course_id,
             'student_query': student_query,
             'summaries': summaries,
@@ -1564,6 +1572,7 @@ class ExportExcelView(LoginRequiredMixin, View):
             'courses': courses,
             'professors': professors,
             'role': _user_role(request.user),
+            'is_admin_user': _is_admin(request.user),
             'selected_course_id': request.GET.get('course_id', ''),
         })
 
@@ -1692,6 +1701,7 @@ class StudentFeeSummaryView(LoginRequiredMixin, View):
             'sessions': sessions,
             'course_id': selected_course_id,
             'role': _user_role(request.user),
+            'is_admin_user': _is_admin(request.user),
         })
 
     def post(self, request):
@@ -1763,6 +1773,7 @@ class StudentFeeSummaryView(LoginRequiredMixin, View):
         students = Student.objects.filter(courses__in=allowed_courses).distinct()
         return render(request, self.template_name, {
             'detailed': detailed,
+            'searched': True,
             'student': student,
             'course_id': course_id,
             'start_date': start_date,
@@ -1771,6 +1782,7 @@ class StudentFeeSummaryView(LoginRequiredMixin, View):
             'courses': allowed_courses,
             'students': students,
             'role': _user_role(request.user),
+            'is_admin_user': _is_admin(request.user),
         })
 
 

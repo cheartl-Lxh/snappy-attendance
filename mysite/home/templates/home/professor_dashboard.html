@@ -25,7 +25,7 @@
 <div class="sa-card sa-card-body mb-4">
   <div class="sa-course-pills">
     <a href="{% url 'professor_dashboard' %}" class="sa-course-pill {% if not selected_course %}active{% endif %}">
-      <i class="fas fa-th-list"></i>全部课程总览
+      <i class="fas fa-th-list"></i>{% if is_admin_user %}全部课程总览{% else %}我的课程总览{% endif %}
     </a>
     {% for course in classes %}
     <a href="?course_id={{ course.id }}" class="sa-course-pill {% if selected_course and selected_course.id == course.id %}active{% endif %}">
@@ -62,13 +62,13 @@
 </div>
 
 {% if not selected_course %}
-<!-- 全部课程总览 -->
+{# 课程总览 #}
 <div class="sa-card">
   <div class="sa-card-header">
-    <h5 class="sa-card-title"><i class="fas fa-calendar-check text-primary"></i>所有所辖课程签到总表</h5>
+    <h5 class="sa-card-title"><i class="fas fa-calendar-check text-primary"></i>{% if is_admin_user %}全部课程授课签到总表{% else %}我的授课签到总表{% endif %}</h5>
     <span class="sa-badge sa-badge-indigo sa-num">累计总费用 ¥{{ all_sessions_total_fee|floatformat:2 }}</span>
   </div>
-  <div class="table-responsive">
+  <div class="table-responsive sa-scroll-table">
     <table class="table sa-table align-middle">
       <thead>
         <tr>
@@ -224,11 +224,14 @@
           <div class="mb-3">
             <label class="form-label">选择已有课次</label>
             <select class="form-select" name="session_id" required>
-              <option value="">-- 请选择课次 --</option>
+              <option value="">{% if sessions_for_select %}-- 请选择课次 --{% else %}-- 暂无课次，请先在左侧录入第一节课 --{% endif %}</option>
               {% for session in sessions_for_select %}
               <option value="{{ session.id }}">{{ session.date|date:"Y-m-d" }} · 第 {{ session.session_number }} 次课</option>
               {% endfor %}
             </select>
+            {% if not sessions_for_select %}
+            <div class="form-text text-muted">请先在左侧「粘贴名单录入一节课」创建课次后再补录。</div>
+            {% endif %}
           </div>
 
           <div class="mb-3">
@@ -291,7 +294,7 @@
         <div class="col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100">加入花名册</button></div>
       </form>
 
-      <div class="table-responsive">
+      <div class="table-responsive sa-scroll-table">
         <table class="table sa-table">
           <thead><tr><th>学号</th><th>姓名</th><th>电话</th><th>类型</th><th>在班状态</th><th>操作</th></tr></thead>
           <tbody>
@@ -324,7 +327,7 @@
                   <button type="submit" class="btn btn-sm btn-outline-primary">转正式</button>
                 </form>
                 {% endif %}
-                <form method="post" style="display:inline;">
+                <form method="post" style="display:inline;" {% if enr.status == 'active' %}data-confirm="确定将「{{ enr.student.name }}」标记为退班吗？（历史已录入的课次费用不受影响，仅从下次课起生效）" data-confirm-title="确认退班" data-confirm-btn="确认退班"{% endif %}>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="toggle_enrollment_status" />
                   <input type="hidden" name="enrollment_id" value="{{ enr.id }}" />
@@ -349,7 +352,10 @@
 <div class="sa-card mt-4">
   <div class="sa-card-header">
     <h5 class="sa-card-title"><i class="fas fa-history text-primary"></i>{{ selected_course.course_name }} · 课次与计费明细</h5>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+      {% if sessions_page and sessions_page.object_list %}
+      <button type="button" id="btn_toggle_all_sessions" class="btn btn-sm btn-outline-secondary">展开全部名单</button>
+      {% endif %}
       <a href="{% url 'monthly_bills' %}?course_id={{ selected_course.id }}" class="btn btn-sm btn-outline-primary">月度账单</a>
       <a href="{% url 'export_excel' %}?course_id={{ selected_course.id }}" class="btn btn-sm btn-success">导出课程报表</a>
     </div>
@@ -358,7 +364,7 @@
     {% if sessions_page and sessions_page.object_list %}
       {% for session in sessions_page.object_list %}
       <div class="border rounded-3 p-3 mb-3" style="border-color: var(--sa-border) !important; background: #fff;">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div class="d-flex flex-wrap align-items-center gap-2">
             <strong class="sa-num" style="color: var(--sa-indigo);">
               第 {{ session.session_number }} 次课 · {{ session.date|date:"Y-m-d" }}
@@ -373,6 +379,9 @@
             {% endif %}
           </div>
           <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary sa-session-toggle" data-bs-toggle="collapse" data-bs-target="#sess_students_{{ session.id }}" aria-expanded="false">
+              <i class="fas fa-users me-1"></i>名单 ({{ session.attendance_records.count }}人)
+            </button>
             <form method="post" class="d-inline-flex align-items-center gap-1">
               {% csrf_token %}
               <input type="hidden" name="action" value="update_session_tier" />
@@ -382,7 +391,7 @@
               <button type="submit" class="btn btn-sm btn-outline-secondary">重算</button>
             </form>
             <a href="{% url 'export_attendance_detail' session.id %}" class="btn btn-sm btn-outline-primary">导出本节</a>
-            <form method="post" style="display:inline;" onsubmit="return confirm('确定删除整节第 {{ session.session_number }} 次课及其所有签到记录？');">
+            <form method="post" style="display:inline;" data-confirm="确定删除「第 {{ session.session_number }} 次课（{{ session.date|date:'Y-m-d' }}）」及其全部签到与计费记录吗？此操作不可撤销！" data-confirm-title="删除整节课次" data-confirm-btn="确认删除">
               {% csrf_token %}
               <input type="hidden" name="action" value="delete_session" />
               <input type="hidden" name="session_id" value="{{ session.id }}" />
@@ -391,50 +400,52 @@
             </form>
           </div>
         </div>
-        <div class="table-responsive">
-          <table class="table table-sm sa-table">
-            <thead>
-              <tr><th>学号</th><th>学生姓名</th><th>签到时间</th><th>状态（可快速切换）</th><th>试听</th><th class="text-end">应交费用</th><th class="text-end">操作</th></tr>
-            </thead>
-            <tbody>
-              {% for record in session.attendance_records.all %}
-              <tr>
-                <td class="sa-num">{{ record.student.student_no }}</td>
-                <td class="fw-semibold">{{ record.student.name }}</td>
-                <td class="sa-num">{{ record.timestamp|date:"H:i:s" }}</td>
-                <td>
-                  <form method="post" style="display:inline;">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="update_attendance_status" />
-                    <input type="hidden" name="record_id" value="{{ record.id }}" />
-                    <input type="hidden" name="course_id" value="{{ selected_course.id }}" />
-                    <select name="status" class="form-select form-select-sm" style="width:auto;min-width:96px;" onchange="this.form.submit()">
-                      <option value="present" {% if record.status == 'present' %}selected{% endif %}>已签到</option>
-                      <option value="late" {% if record.status == 'late' %}selected{% endif %}>迟到</option>
-                      <option value="leave" {% if record.status == 'leave' %}selected{% endif %}>请假</option>
-                      <option value="absent" {% if record.status == 'absent' %}selected{% endif %}>缺席</option>
-                    </select>
-                  </form>
-                </td>
-                <td>{% if record.is_trial %}<span class="sa-badge sa-badge-slate">试听免费</span>{% else %}-{% endif %}</td>
-                <td class="text-end sa-num fw-semibold">¥{{ record.calculated_fee|default:"0.00" }}</td>
-                <td class="text-end">
-                  <form method="post" style="display:inline;">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="delete_attendance" />
-                    <input type="hidden" name="record_id" value="{{ record.id }}" />
-                    <input type="hidden" name="course_id" value="{{ selected_course.id }}" />
-                    <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('确定删除该记录并重算本节费用？')" title="删除记录">
-                      <i class="fas fa-trash"></i>
-                    </button>
-                  </form>
-                </td>
-              </tr>
-              {% empty %}
-              <tr><td colspan="7" class="text-muted text-center">该课次暂无签到记录</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
+        <div class="collapse sa-session-students mt-3 pt-2 border-top" id="sess_students_{{ session.id }}">
+          <div class="table-responsive sa-scroll-table">
+            <table class="table table-sm sa-table mb-0">
+              <thead>
+                <tr><th>学号</th><th>学生姓名</th><th>签到时间</th><th>状态（可快速切换）</th><th>试听</th><th class="text-end">应交费用</th><th class="text-end">操作</th></tr>
+              </thead>
+              <tbody>
+                {% for record in session.attendance_records.all %}
+                <tr>
+                  <td class="sa-num">{{ record.student.student_no }}</td>
+                  <td class="fw-semibold">{{ record.student.name }}</td>
+                  <td class="sa-num">{{ record.timestamp|date:"H:i:s" }}</td>
+                  <td>
+                    <form method="post" style="display:inline;">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="update_attendance_status" />
+                      <input type="hidden" name="record_id" value="{{ record.id }}" />
+                      <input type="hidden" name="course_id" value="{{ selected_course.id }}" />
+                      <select name="status" class="form-select form-select-sm" style="width:auto;min-width:96px;" onchange="this.form.submit()">
+                        <option value="present" {% if record.status == 'present' %}selected{% endif %}>已签到</option>
+                        <option value="late" {% if record.status == 'late' %}selected{% endif %}>迟到</option>
+                        <option value="leave" {% if record.status == 'leave' %}selected{% endif %}>请假</option>
+                        <option value="absent" {% if record.status == 'absent' %}selected{% endif %}>缺席</option>
+                      </select>
+                    </form>
+                  </td>
+                  <td>{% if record.is_trial %}<span class="sa-badge sa-badge-slate">试听免费</span>{% else %}-{% endif %}</td>
+                  <td class="text-end sa-num fw-semibold">¥{{ record.calculated_fee|default:"0.00" }}</td>
+                  <td class="text-end">
+                    <form method="post" style="display:inline;" data-confirm="确定删除学生「{{ record.student.name }}」的本节签到记录并重算本节费用吗？" data-confirm-title="删除签到记录" data-confirm-btn="确认删除">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="delete_attendance" />
+                      <input type="hidden" name="record_id" value="{{ record.id }}" />
+                      <input type="hidden" name="course_id" value="{{ selected_course.id }}" />
+                      <button type="submit" class="btn btn-sm btn-outline-danger" title="删除记录">
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-muted text-center">该课次暂无签到记录</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
       {% endfor %}
@@ -472,7 +483,7 @@
     <span class="sa-badge sa-badge-sage sa-num">筛选区间总计 ¥{{ student_total_share|floatformat:2 }}</span>
   </div>
   <div class="sa-card-body">
-    <div class="table-responsive">
+    <div class="table-responsive sa-scroll-table">
       <table class="table sa-table">
         <thead><tr><th>日期</th><th>课次</th><th>状态</th><th>试听</th><th>本节总额</th><th>个人费用</th></tr></thead>
         <tbody>
@@ -683,6 +694,19 @@ document.addEventListener('DOMContentLoaded', function() {
         previewPanel.style.display = 'block';
       })
       .catch(() => alert('预览解析失败，请稍后重试'));
+    });
+  }
+  // 课次名单批量展开 / 收起
+  const toggleAllBtn = document.getElementById('btn_toggle_all_sessions');
+  if (toggleAllBtn) {
+    let allExpanded = false;
+    toggleAllBtn.addEventListener('click', () => {
+      allExpanded = !allExpanded;
+      document.querySelectorAll('.sa-session-students').forEach(el => {
+        const inst = bootstrap.Collapse.getOrCreateInstance(el, { toggle: false });
+        if (allExpanded) inst.show(); else inst.hide();
+      });
+      toggleAllBtn.textContent = allExpanded ? '收起全部名单' : '展开全部名单';
     });
   }
 });

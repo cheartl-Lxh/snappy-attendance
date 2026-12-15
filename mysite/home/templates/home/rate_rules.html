@@ -88,7 +88,7 @@
             <td><input form="rule_form_{{ rule.id }}" type="date" name="effective_to" value="{% if rule.effective_to %}{{ rule.effective_to|date:'Y-m-d' }}{% endif %}" class="form-control form-control-sm" /></td>
             <td class="text-end text-nowrap">
               <button form="rule_form_{{ rule.id }}" type="submit" class="btn btn-sm btn-outline-primary">保存</button>
-              <form method="post" style="display:inline;" onsubmit="return confirm('确定删除该规则？');">
+              <form method="post" style="display:inline;" data-confirm="确定删除「{{ course.course_name }}」的 {{ rule.min_students }}-{{ rule.max_students }} 人档位单价规则（¥{{ rule.price_per_student }}/人）吗？" data-confirm-title="删除单价规则" data-confirm-btn="确认删除">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="delete_rule" />
                 <input type="hidden" name="rule_id" value="{{ rule.id }}" />
@@ -149,7 +149,7 @@
                   <td>{{ slot.slot_name|default:"-" }}</td>
                   <td class="sa-num">{{ slot.start_time|time:"H:i" }} - {{ slot.end_time|time:"H:i" }}</td>
                   <td class="text-end">
-                    <form method="post" style="display:inline;">
+                    <form method="post" style="display:inline;" data-confirm="确定删除时间段「{{ course.course_name }} {{ slot.start_time|time:'H:i' }}-{{ slot.end_time|time:'H:i' }}」吗？" data-confirm-title="删除时间段" data-confirm-btn="确认删除">
                       {% csrf_token %}
                       <input type="hidden" name="action" value="delete_time_slot" />
                       <input type="hidden" name="slot_id" value="{{ slot.id }}" />
