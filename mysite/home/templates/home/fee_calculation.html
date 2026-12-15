@@ -87,19 +87,19 @@
   <div class="table-responsive">
     <table class="table sa-table align-middle">
       <thead>
-        <tr><th>课程名称</th><th>课次</th><th>上课日期</th><th>定档人数</th><th>单价</th><th>计费签到</th><th>本节总额</th><th>操作</th></tr>
+        <tr><th>课程名称</th><th class="text-end">课次</th><th>上课日期</th><th class="text-end">定档人数</th><th class="text-end">单价</th><th class="text-end">计费签到</th><th class="text-end">本节总额</th><th class="text-end">操作</th></tr>
       </thead>
       <tbody>
         {% for session in sessions %}
         <tr>
           <td class="fw-semibold">{{ session.course.course_name }}</td>
-          <td class="sa-num">第 {{ session.session_number }} 次课</td>
+          <td class="text-end sa-num">第 {{ session.session_number }} 次课</td>
           <td class="sa-num">{{ session.date|date:"Y-m-d" }}</td>
-          <td class="sa-num">{% if session.fee_calculation %}{{ session.fee_calculation.enrolled_count }}人{% else %}-{% endif %}</td>
-          <td class="sa-num">{% if session.fee_calculation %}¥{{ session.fee_calculation.applicable_rate|floatformat:2 }}{% else %}-{% endif %}</td>
-          <td class="sa-num">{% if session.fee_calculation %}{{ session.fee_calculation.attendance_count }}人{% else %}-{% endif %}</td>
-          <td class="sa-num fw-bold">{% if session.fee_calculation %}¥{{ session.fee_calculation.calculated_fee|floatformat:2 }}{% else %}¥0.00{% endif %}</td>
-          <td><a href="{% url 'export_attendance_detail' session.id %}" class="btn btn-sm btn-outline-primary">导出签到表</a></td>
+          <td class="text-end sa-num">{% if session.fee_calculation %}{{ session.fee_calculation.enrolled_count }}人{% else %}-{% endif %}</td>
+          <td class="text-end sa-num">{% if session.fee_calculation %}¥{{ session.fee_calculation.applicable_rate|floatformat:2 }}{% else %}-{% endif %}</td>
+          <td class="text-end sa-num">{% if session.fee_calculation %}{{ session.fee_calculation.attendance_count }}人{% else %}-{% endif %}</td>
+          <td class="text-end sa-num fw-bold">{% if session.fee_calculation %}¥{{ session.fee_calculation.calculated_fee|floatformat:2 }}{% else %}¥0.00{% endif %}</td>
+          <td class="text-end"><a href="{% url 'export_attendance_detail' session.id %}" class="btn btn-sm btn-outline-primary">导出签到表</a></td>
         </tr>
         {% empty %}
         <tr><td colspan="8" class="text-center text-muted py-4">暂无课次记录</td></tr>

@@ -14,7 +14,7 @@
   <body>
     {% include 'home/navbar.html' %}
 
-    <main class="{% block container_class %}container sa-main{% endblock %}">
+    <main class="{% block container_class %}container sa-shell sa-main{% endblock %}">
       {% block messages_block %}
       {% if messages %}
       <div class="mb-3">
@@ -36,9 +36,9 @@
 
     {% block footer %}
     <footer class="sa-footer">
-      <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="container sa-shell d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span>{{ settings.APP_NAME }} · 按班定档签到计费工作台</span>
-        <span class="sa-num">本地离线 & 云端统一版</span>
+        <span class="sa-num">本地离线 &amp; 云端统一版</span>
       </div>
     </footer>
     {% endblock %}

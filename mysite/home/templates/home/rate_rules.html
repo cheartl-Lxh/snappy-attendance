@@ -18,7 +18,7 @@
       {% csrf_token %}
       <input type="hidden" name="action" value="add_rule" />
       <div class="row g-3 align-items-end">
-        <div class="col-md-3">
+        <div class="col-md-4 col-lg-3">
           <label class="form-label">选择课程</label>
           <select class="form-select" name="course_id" required>
             <option value="">-- 选择课程 --</option>
@@ -27,31 +27,31 @@
             {% endfor %}
           </select>
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-md-2">
           <label class="form-label">最低人数</label>
-          <input type="number" class="form-control" name="min_students" required min="1" placeholder="如 1" />
+          <input type="number" class="form-control sa-num" name="min_students" required min="1" placeholder="如 1" />
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-md-2">
           <label class="form-label">最高人数</label>
-          <input type="number" class="form-control" name="max_students" required min="1" placeholder="如 4" />
+          <input type="number" class="form-control sa-num" name="max_students" required min="1" placeholder="如 4" />
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-md-2">
           <label class="form-label">单价(元/人/节)</label>
-          <input type="number" step="0.01" min="0" class="form-control" name="price_per_student" required placeholder="如 120" />
+          <input type="number" step="0.01" min="0" class="form-control sa-num" name="price_per_student" required placeholder="如 120" />
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-md-2">
           <label class="form-label">生效日期</label>
           <input type="date" class="form-control" name="effective_from" value="{{ today_str }}" required />
         </div>
-        <div class="col-md-1">
-          <button type="submit" class="btn btn-primary w-100">添加</button>
+        <div class="col-12 col-lg-1 d-grid">
+          <button type="submit" class="btn btn-primary text-nowrap">添加</button>
         </div>
       </div>
     </form>
   </div>
 </div>
 
-<!-- 按课程分组展示规则，避免混杂 -->
+<!-- 按课程分组展示规则，使用 form 属性绑定外部表单以确保标准 HTML 结构 -->
 <div class="d-grid gap-3 mb-5">
   {% for course in courses %}
   <div class="sa-card">
@@ -59,33 +59,42 @@
       <h5 class="sa-card-title"><i class="fas fa-book text-primary"></i>{{ course.course_name }}</h5>
       <span class="sa-badge sa-badge-indigo sa-num">当前正式报名 {{ course.active_regular_enrollment_count }} 人</span>
     </div>
+    {% for rule in course.rate_rules.all %}
+    <form id="rule_form_{{ rule.id }}" method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="edit_rule" />
+      <input type="hidden" name="rule_id" value="{{ rule.id }}" />
+    </form>
+    {% endfor %}
     <div class="table-responsive">
       <table class="table sa-table align-middle">
         <thead>
-          <tr><th>最低人数</th><th>最高人数</th><th>单价(元/人/节)</th><th>生效日期</th><th>失效日期(可选)</th><th>操作</th></tr>
+          <tr>
+            <th style="width:120px;">最低人数</th>
+            <th style="width:120px;">最高人数</th>
+            <th style="width:150px;">单价(元/人/节)</th>
+            <th style="width:165px;">生效日期</th>
+            <th style="width:165px;">失效日期(可选)</th>
+            <th class="text-end" style="width:150px;">操作</th>
+          </tr>
         </thead>
         <tbody>
           {% for rule in course.rate_rules.all %}
           <tr>
-            <form method="post">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="edit_rule" />
-              <input type="hidden" name="rule_id" value="{{ rule.id }}" />
-              <td><input type="number" name="min_students" value="{{ rule.min_students }}" min="1" class="form-control form-control-sm sa-num" style="width:90px;" /></td>
-              <td><input type="number" name="max_students" value="{{ rule.max_students }}" min="1" class="form-control form-control-sm sa-num" style="width:90px;" /></td>
-              <td><input type="number" step="0.01" name="price_per_student" value="{{ rule.price_per_student }}" min="0" class="form-control form-control-sm sa-num" style="width:120px;" /></td>
-              <td><input type="date" name="effective_from" value="{{ rule.effective_from|date:'Y-m-d' }}" class="form-control form-control-sm" /></td>
-              <td><input type="date" name="effective_to" value="{% if rule.effective_to %}{{ rule.effective_to|date:'Y-m-d' }}{% endif %}" class="form-control form-control-sm" /></td>
-              <td class="text-nowrap">
-                <button type="submit" class="btn btn-sm btn-outline-primary">保存</button>
-            </form>
-            <form method="post" style="display:inline;" onsubmit="return confirm('确定删除该规则？');">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="delete_rule" />
-              <input type="hidden" name="rule_id" value="{{ rule.id }}" />
-              <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
-            </form>
-              </td>
+            <td><input form="rule_form_{{ rule.id }}" type="number" name="min_students" value="{{ rule.min_students }}" min="1" class="form-control form-control-sm sa-num" /></td>
+            <td><input form="rule_form_{{ rule.id }}" type="number" name="max_students" value="{{ rule.max_students }}" min="1" class="form-control form-control-sm sa-num" /></td>
+            <td><input form="rule_form_{{ rule.id }}" type="number" step="0.01" name="price_per_student" value="{{ rule.price_per_student }}" min="0" class="form-control form-control-sm sa-num" /></td>
+            <td><input form="rule_form_{{ rule.id }}" type="date" name="effective_from" value="{{ rule.effective_from|date:'Y-m-d' }}" class="form-control form-control-sm" /></td>
+            <td><input form="rule_form_{{ rule.id }}" type="date" name="effective_to" value="{% if rule.effective_to %}{{ rule.effective_to|date:'Y-m-d' }}{% endif %}" class="form-control form-control-sm" /></td>
+            <td class="text-end text-nowrap">
+              <button form="rule_form_{{ rule.id }}" type="submit" class="btn btn-sm btn-outline-primary">保存</button>
+              <form method="post" style="display:inline;" onsubmit="return confirm('确定删除该规则？');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_rule" />
+                <input type="hidden" name="rule_id" value="{{ rule.id }}" />
+                <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+              </form>
+            </td>
           </tr>
           {% empty %}
           <tr><td colspan="6" class="text-center text-muted py-3">该课程暂未配置单价档位</td></tr>
@@ -98,7 +107,7 @@
   <div class="sa-card sa-empty">
     <div class="sa-empty-icon"><i class="fas fa-folder-open"></i></div>
     <div class="fw-semibold mb-1">暂无课程</div>
-    <div class="small mb-3">请先前往「账号与课程」创建至少一门课程。</div>
+    <div class="small mb-3">请先前往「账号课程」创建至少一门课程。</div>
     <a href="{% url 'user_management' %}" class="btn btn-primary btn-sm">去创建课程</a>
   </div>
   {% endfor %}
@@ -125,32 +134,34 @@
           <div class="col-6"><label class="form-label">开始时间</label><input type="time" class="form-control form-control-sm" name="start_time" required /></div>
           <div class="col-6"><label class="form-label">结束时间</label><input type="time" class="form-control form-control-sm" name="end_time" required /></div>
           <div class="col-12"><label class="form-label">名称（可选）</label><input type="text" class="form-control form-control-sm" name="slot_name" placeholder="如：周六上午班" /></div>
-          <div class="col-12 mt-2"><button type="submit" class="btn btn-success btn-sm">添加时间段</button></div>
+          <div class="col-12 mt-2"><button type="submit" class="btn btn-success btn-sm px-3">添加时间段</button></div>
         </form>
       </div>
       <div class="col-md-7">
-        <table class="table table-sm sa-table">
-          <thead><tr><th>课程</th><th>名称</th><th>时段</th><th>操作</th></tr></thead>
-          <tbody>
-            {% for course in courses %}
-              {% for slot in course.time_slots.all %}
-              <tr>
-                <td>{{ course.course_name }}</td>
-                <td>{{ slot.slot_name|default:"-" }}</td>
-                <td class="sa-num">{{ slot.start_time|time:"H:i" }} - {{ slot.end_time|time:"H:i" }}</td>
-                <td>
-                  <form method="post" style="display:inline;">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="delete_time_slot" />
-                    <input type="hidden" name="slot_id" value="{{ slot.id }}" />
-                    <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
-                  </form>
-                </td>
-              </tr>
+        <div class="table-responsive">
+          <table class="table table-sm sa-table">
+            <thead><tr><th>课程</th><th>名称</th><th>时段</th><th class="text-end">操作</th></tr></thead>
+            <tbody>
+              {% for course in courses %}
+                {% for slot in course.time_slots.all %}
+                <tr>
+                  <td>{{ course.course_name }}</td>
+                  <td>{{ slot.slot_name|default:"-" }}</td>
+                  <td class="sa-num">{{ slot.start_time|time:"H:i" }} - {{ slot.end_time|time:"H:i" }}</td>
+                  <td class="text-end">
+                    <form method="post" style="display:inline;">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="delete_time_slot" />
+                      <input type="hidden" name="slot_id" value="{{ slot.id }}" />
+                      <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                    </form>
+                  </td>
+                </tr>
+                {% endfor %}
               {% endfor %}
-            {% endfor %}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>

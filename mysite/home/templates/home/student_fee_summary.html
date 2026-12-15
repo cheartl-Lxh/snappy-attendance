@@ -77,16 +77,16 @@
   </div>
   <div class="table-responsive">
     <table class="table sa-table">
-      <thead><tr><th>课程</th><th>日期</th><th>课次</th><th>本节总额(元)</th><th>计费人数</th><th>个人费用(元)</th></tr></thead>
+      <thead><tr><th>课程</th><th>日期</th><th class="text-end">课次</th><th class="text-end">本节总额(元)</th><th class="text-end">计费人数</th><th class="text-end">个人费用(元)</th></tr></thead>
       <tbody>
         {% for row in detailed %}
         <tr>
           <td class="fw-semibold">{{ row.course.course_name }}</td>
           <td class="sa-num">{{ row.date|date:"Y-m-d" }}</td>
-          <td class="sa-num">第 {{ row.session.session_number }} 次</td>
-          <td class="sa-num">¥{{ row.session_fee|floatformat:2 }}</td>
-          <td class="sa-num">{{ row.attendance_count }}</td>
-          <td class="sa-num fw-bold">¥{{ row.share|floatformat:2 }}</td>
+          <td class="text-end sa-num">第 {{ row.session.session_number }} 次</td>
+          <td class="text-end sa-num">¥{{ row.session_fee|floatformat:2 }}</td>
+          <td class="text-end sa-num">{{ row.attendance_count }}</td>
+          <td class="text-end sa-num fw-bold">¥{{ row.share|floatformat:2 }}</td>
         </tr>
         {% endfor %}
       </tbody>

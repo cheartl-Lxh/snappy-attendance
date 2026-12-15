@@ -77,11 +77,11 @@
           <th>学号</th>
           <th>学生姓名</th>
           <th>涉及课程</th>
-          <th>计费次数</th>
-          <th>试听次数</th>
-          <th>缺席/请假</th>
-          <th>本月应交(元)</th>
-          <th>明细</th>
+          <th class="text-end">计费次数</th>
+          <th class="text-end">试听次数</th>
+          <th class="text-end">缺席/请假</th>
+          <th class="text-end">本月应交(元)</th>
+          <th class="text-end">明细</th>
         </tr>
       </thead>
       <tbody>
@@ -90,11 +90,11 @@
           <td class="sa-num">{{ entry.student.student_no }}</td>
           <td class="fw-semibold">{{ entry.student.name }}</td>
           <td>{{ entry.courses_display }}</td>
-          <td class="sa-num"><span class="sa-badge sa-badge-sage">{{ entry.billable_count }}</span></td>
-          <td class="sa-num"><span class="sa-badge sa-badge-slate">{{ entry.trial_count }}</span></td>
-          <td class="sa-num">{{ entry.non_billable_count }}</td>
-          <td class="sa-num fw-bold" style="color: var(--sa-indigo);">¥{{ entry.total_amount_float|floatformat:2 }}</td>
-          <td>
+          <td class="text-end sa-num"><span class="sa-badge sa-badge-sage">{{ entry.billable_count }}</span></td>
+          <td class="text-end sa-num"><span class="sa-badge sa-badge-slate">{{ entry.trial_count }}</span></td>
+          <td class="text-end sa-num">{{ entry.non_billable_count }}</td>
+          <td class="text-end sa-num fw-bold" style="color: var(--sa-indigo);">¥{{ entry.total_amount_float|floatformat:2 }}</td>
+          <td class="text-end">
             <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#detail_{{ entry.student.id }}">
               展开明细
             </button>
@@ -104,19 +104,19 @@
           <td colspan="8" class="p-3" style="background: var(--sa-surface-soft);">
             <table class="table table-sm sa-table bg-white mb-0">
               <thead>
-                <tr><th>日期</th><th>课程</th><th>课次</th><th>定档人数</th><th>单价</th><th>状态</th><th>试听</th><th>金额</th></tr>
+                <tr><th>日期</th><th>课程</th><th class="text-end">课次</th><th class="text-end">定档人数</th><th class="text-end">单价</th><th>状态</th><th>试听</th><th class="text-end">金额</th></tr>
               </thead>
               <tbody>
                 {% for item in entry.items %}
                 <tr>
                   <td class="sa-num">{{ item.date|date:"Y-m-d" }}</td>
                   <td>{{ item.course_name }}</td>
-                  <td class="sa-num">第 {{ item.session_number }} 次</td>
-                  <td class="sa-num">{{ item.enrolled_count }}人</td>
-                  <td class="sa-num">¥{{ item.unit_price|floatformat:2 }}</td>
+                  <td class="text-end sa-num">第 {{ item.session_number }} 次</td>
+                  <td class="text-end sa-num">{{ item.enrolled_count }}人</td>
+                  <td class="text-end sa-num">¥{{ item.unit_price|floatformat:2 }}</td>
                   <td>{{ item.status_label }}</td>
                   <td>{% if item.is_trial %}是{% else %}否{% endif %}</td>
-                  <td class="sa-num fw-semibold">¥{{ item.amount|floatformat:2 }}</td>
+                  <td class="text-end sa-num fw-semibold">¥{{ item.amount|floatformat:2 }}</td>
                 </tr>
                 {% endfor %}
               </tbody>

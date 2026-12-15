@@ -86,11 +86,11 @@
             <tr>
               <th><input id="chk_all" type="checkbox" class="form-check-input" /></th>
               <th>课程</th>
-              <th>课次</th>
+              <th class="text-end">课次</th>
               <th>日期</th>
-              <th>定档人数</th>
-              <th>单价</th>
-              <th>本节总费用</th>
+              <th class="text-end">定档人数</th>
+              <th class="text-end">单价</th>
+              <th class="text-end">本节总费用</th>
               <th>授课教师</th>
             </tr>
           </thead>
@@ -99,11 +99,11 @@
             <tr>
               <td><input type="checkbox" name="session_ids" value="{{ s.id }}" class="form-check-input" /></td>
               <td class="fw-semibold">{{ s.course.course_name }}</td>
-              <td class="sa-num">第 {{ s.session_number }} 次</td>
+              <td class="text-end sa-num">第 {{ s.session_number }} 次</td>
               <td class="sa-num">{{ s.date|date:"Y-m-d" }}</td>
-              <td class="sa-num">{% if s.fee_calculation %}{{ s.fee_calculation.enrolled_count }}人{% else %}-{% endif %}</td>
-              <td class="sa-num">{% if s.fee_calculation %}¥{{ s.fee_calculation.applicable_rate|floatformat:2 }}{% else %}-{% endif %}</td>
-              <td class="sa-num fw-semibold">{% if s.fee_calculation %}¥{{ s.fee_calculation.calculated_fee|floatformat:2 }}{% else %}-{% endif %}</td>
+              <td class="text-end sa-num">{% if s.fee_calculation %}{{ s.fee_calculation.enrolled_count }}人{% else %}-{% endif %}</td>
+              <td class="text-end sa-num">{% if s.fee_calculation %}¥{{ s.fee_calculation.applicable_rate|floatformat:2 }}{% else %}-{% endif %}</td>
+              <td class="text-end sa-num fw-semibold">{% if s.fee_calculation %}¥{{ s.fee_calculation.calculated_fee|floatformat:2 }}{% else %}-{% endif %}</td>
               <td>{% for pp in s.course.professors.all %}{{ pp.name }}{% if not forloop.last %}, {% endif %}{% empty %}-{% endfor %}</td>
             </tr>
             {% empty %}

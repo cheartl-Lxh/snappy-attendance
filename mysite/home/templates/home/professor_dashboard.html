@@ -20,34 +20,44 @@
   {% endif %}
 </div>
 
-<!-- 一键切换课程胶囊 -->
+<!-- 课程切换与明细筛查 -->
 <div class="sa-card sa-card-body mb-4">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-    <div class="sa-course-pills">
-      <a href="{% url 'professor_dashboard' %}" class="sa-course-pill {% if not selected_course %}active{% endif %}">
-        <i class="fas fa-th-list"></i>全部课程总览
-      </a>
-      {% for course in classes %}
-      <a href="?course_id={{ course.id }}" class="sa-course-pill {% if selected_course and selected_course.id == course.id %}active{% endif %}">
-        {{ course.course_name }}
-      </a>
-      {% endfor %}
-    </div>
-
-    {% if selected_course %}
-    <form method="get" class="d-flex flex-wrap gap-2 align-items-center position-relative">
-      <input type="hidden" id="selected_class" name="course_id" value="{{ selected_course.id }}" />
-      <input type="hidden" name="student_id" id="student_id" value="{{ selected_student_id|default:'' }}" />
-      <div class="position-relative">
-        <input type="text" autocomplete="off" class="form-control form-control-sm" id="student_filter" name="student_query" placeholder="搜学生查明细..." value="{{ student_query|default:'' }}" style="width:170px;" />
-        <div id="student_suggestions" class="list-group position-absolute shadow-sm" style="z-index:1000;display:none;max-height:240px;overflow:auto;width:240px;top:100%;"></div>
-      </div>
-      <input type="date" name="start_date" class="form-control form-control-sm" value="{{ start_date }}" style="width:138px;" />
-      <input type="date" name="end_date" class="form-control form-control-sm" value="{{ end_date }}" style="width:138px;" />
-      <button type="submit" class="btn btn-sm btn-outline-primary">查询</button>
-    </form>
-    {% endif %}
+  <div class="sa-course-pills">
+    <a href="{% url 'professor_dashboard' %}" class="sa-course-pill {% if not selected_course %}active{% endif %}">
+      <i class="fas fa-th-list"></i>全部课程总览
+    </a>
+    {% for course in classes %}
+    <a href="?course_id={{ course.id }}" class="sa-course-pill {% if selected_course and selected_course.id == course.id %}active{% endif %}">
+      {{ course.course_name }}
+    </a>
+    {% endfor %}
   </div>
+
+  {% if selected_course %}
+  <form method="get" class="row g-2 align-items-end mt-3 pt-3 border-top">
+    <input type="hidden" id="selected_class" name="course_id" value="{{ selected_course.id }}" />
+    <input type="hidden" name="student_id" id="student_id" value="{{ selected_student_id|default:'' }}" />
+    <div class="col-md-4 position-relative">
+      <label class="form-label mb-1">按学生姓名 / 学号查明细</label>
+      <input type="text" autocomplete="off" class="form-control form-control-sm" id="student_filter" name="student_query" placeholder="输入姓名或学号搜索..." value="{{ student_query|default:'' }}" />
+      <div id="student_suggestions" class="list-group position-absolute shadow-sm" style="z-index:1000;display:none;max-height:240px;overflow:auto;width:100%;top:100%;"></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label mb-1">开始日期</label>
+      <input type="date" name="start_date" class="form-control form-control-sm" value="{{ start_date }}" />
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label mb-1">结束日期</label>
+      <input type="date" name="end_date" class="form-control form-control-sm" value="{{ end_date }}" />
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-outline-primary flex-fill">筛查</button>
+      {% if selected_student or start_date or end_date %}
+      <a href="?course_id={{ selected_course.id }}" class="btn btn-sm btn-outline-secondary">清除</a>
+      {% endif %}
+    </div>
+  </form>
+  {% endif %}
 </div>
 
 {% if not selected_course %}
@@ -63,13 +73,13 @@
         <tr>
           <th>课程名称</th>
           <th>上课日期</th>
-          <th>课次</th>
-          <th>报名人数</th>
-          <th>计费签到</th>
-          <th>未到</th>
-          <th>出勤率</th>
-          <th>本节费用</th>
-          <th>操作</th>
+          <th class="text-end">课次</th>
+          <th class="text-end">报名人数</th>
+          <th class="text-end">计费签到</th>
+          <th class="text-end">未到</th>
+          <th class="text-end">出勤率</th>
+          <th class="text-end">本节费用</th>
+          <th class="text-end">操作</th>
         </tr>
       </thead>
       <tbody>
@@ -77,13 +87,13 @@
         <tr>
           <td><a href="?course_id={{ item.course.id }}" class="fw-semibold text-decoration-none" style="color: var(--sa-indigo);">{{ item.course.course_name }}</a></td>
           <td class="sa-num">{{ item.session.date|date:"Y-m-d" }}</td>
-          <td class="sa-num">第 {{ item.session.session_number }} 次</td>
-          <td class="sa-num">{{ item.total_students }}</td>
-          <td class="sa-num"><span class="sa-badge sa-badge-sage">{{ item.attended_count }}</span></td>
-          <td class="sa-num"><span class="sa-badge sa-badge-slate">{{ item.absent_count }}</span></td>
-          <td class="sa-num">{{ item.attendance_rate|floatformat:1 }}%</td>
-          <td class="sa-num fw-semibold">¥{{ item.fee|floatformat:2 }}</td>
-          <td><a href="?course_id={{ item.course.id }}" class="btn btn-sm btn-outline-primary">进入管理</a></td>
+          <td class="text-end sa-num">第 {{ item.session.session_number }} 次</td>
+          <td class="text-end sa-num">{{ item.total_students }}</td>
+          <td class="text-end sa-num"><span class="sa-badge sa-badge-sage">{{ item.attended_count }}</span></td>
+          <td class="text-end sa-num"><span class="sa-badge sa-badge-slate">{{ item.absent_count }}</span></td>
+          <td class="text-end sa-num">{{ item.attendance_rate|floatformat:1 }}%</td>
+          <td class="text-end sa-num fw-semibold">¥{{ item.fee|floatformat:2 }}</td>
+          <td class="text-end"><a href="?course_id={{ item.course.id }}" class="btn btn-sm btn-outline-primary">进入管理</a></td>
         </tr>
         {% empty %}
         <tr>
@@ -132,20 +142,12 @@
             ></textarea>
           </div>
 
-          <div class="row g-2 mb-3">
-            <div class="col-md-5">
+          <div class="row g-3 mb-3">
+            <div class="col-sm-7">
               <label class="form-label">上课日期与签到时间</label>
               <input type="datetime-local" class="form-control" name="attendance_time" value="{{ now_local_str }}" required />
             </div>
-            <div class="col-md-2">
-              <label class="form-label">开始时间</label>
-              <input type="time" class="form-control" id="session_start_time" name="session_start_time" value="09:00" />
-            </div>
-            <div class="col-md-2">
-              <label class="form-label">结束时间</label>
-              <input type="time" class="form-control" id="session_end_time" name="session_end_time" value="11:00" />
-            </div>
-            <div class="col-md-3">
+            <div class="col-sm-5">
               <label class="form-label">默认状态</label>
               <select class="form-select" name="status" required>
                 <option value="present">已签到</option>
@@ -154,14 +156,23 @@
                 <option value="absent">缺席(不计费)</option>
               </select>
             </div>
-          </div>
-
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <span class="small text-muted">时长快捷预设：</span>
-            <button type="button" class="sa-preset-btn" data-hours="1">1 小时</button>
-            <button type="button" class="sa-preset-btn" data-hours="1.5">1.5 小时</button>
-            <button type="button" class="sa-preset-btn" data-hours="2">2 小时</button>
-            <button type="button" class="sa-preset-btn" data-hours="3">3 小时</button>
+            <div class="col-6 col-sm-3">
+              <label class="form-label">开始时间</label>
+              <input type="time" class="form-control" id="session_start_time" name="session_start_time" value="09:00" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label">结束时间</label>
+              <input type="time" class="form-control" id="session_end_time" name="session_end_time" value="11:00" />
+            </div>
+            <div class="col-12 col-sm-6 d-flex flex-column justify-content-end">
+              <label class="form-label">时长快捷预设</label>
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="sa-preset-btn" data-hours="1">1小时</button>
+                <button type="button" class="sa-preset-btn" data-hours="1.5">1.5小时</button>
+                <button type="button" class="sa-preset-btn" data-hours="2">2小时</button>
+                <button type="button" class="sa-preset-btn" data-hours="3">3小时</button>
+              </div>
+            </div>
           </div>
 
           <div id="preview_panel" class="border rounded-3 p-3 mb-3" style="display:none; background: var(--sa-surface-soft);">
@@ -354,7 +365,7 @@
         <div class="table-responsive">
           <table class="table table-sm sa-table">
             <thead>
-              <tr><th>学号</th><th>学生姓名</th><th>签到时间</th><th>状态</th><th>试听</th><th>应交费用</th><th>操作</th></tr>
+              <tr><th>学号</th><th>学生姓名</th><th>签到时间</th><th>状态</th><th>试听</th><th class="text-end">应交费用</th><th class="text-end">操作</th></tr>
             </thead>
             <tbody>
               {% for record in session.attendance_records.all %}
@@ -369,8 +380,8 @@
                   {% else %}<span class="sa-badge sa-badge-rose">缺席</span>{% endif %}
                 </td>
                 <td>{% if record.is_trial %}<span class="sa-badge sa-badge-slate">试听免费</span>{% else %}-{% endif %}</td>
-                <td class="sa-num fw-semibold">¥{{ record.calculated_fee|default:"0.00" }}</td>
-                <td>
+                <td class="text-end sa-num fw-semibold">¥{{ record.calculated_fee|default:"0.00" }}</td>
+                <td class="text-end">
                   <form method="post" style="display:inline;">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_attendance" />
