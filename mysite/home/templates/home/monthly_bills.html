@@ -1,124 +1,154 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>月度账单汇总 - {{ settings.APP_NAME }}</title>
-    <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}" />
-    <link rel="stylesheet" href="{% static 'css/all.css' %}" />
-    <link rel="stylesheet" href="{% static 'styles.css' %}" />
-  </head>
-  <body class="bg-light">
-    {% include 'home/navbar.html' %}
-    <div class="container mt-4">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="text-primary mb-0"><i class="fas fa-file-invoice-dollar me-2"></i>月度学生账单汇总</h2>
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="month" value="{{ month }}" />
-          <input type="hidden" name="course_id" value="{{ selected_course_id }}" />
-          <input type="hidden" name="student_query" value="{{ student_query }}" />
-          <button type="submit" class="btn btn-success"><i class="fas fa-file-excel me-1"></i> 导出本月账单 Excel</button>
-        </form>
-      </div>
+{% extends 'home/base.html' %}
 
-      <div class="card shadow-sm mb-4">
-        <div class="card-body">
-          <form method="get" class="row g-3 align-items-end">
-            <div class="col-md-3">
-              <label class="form-label">月份</label>
-              <input type="month" name="month" value="{{ month }}" class="form-control" />
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">课程（可选）</label>
-              <select name="course_id" class="form-select">
-                <option value="">-- 全部所辖课程 --</option>
-                {% for c in courses %}
-                <option value="{{ c.id }}" {% if selected_course_id|stringformat:"s" == c.id|stringformat:"s" %}selected{% endif %}>{{ c.course_name }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="col-md-3">
-              <label class="form-label">学生姓名/学号（可选）</label>
-              <input type="text" name="student_query" value="{{ student_query }}" class="form-control" placeholder="姓名或学号" />
-            </div>
-            <div class="col-md-2">
-              <button type="submit" class="btn btn-primary w-100">查询</button>
-            </div>
-          </form>
-        </div>
-      </div>
+{% block title %}月度账单汇总 - {{ settings.APP_NAME }}{% endblock %}
 
-      <div class="alert alert-info d-flex justify-content-between align-items-center shadow-sm">
-        <span>统计月份：<strong>{{ month }}</strong> ｜ 计费签到总人次：<strong>{{ total_billable }}</strong></span>
-        <span>本月应收总计：<strong class="fs-5 text-primary">¥{{ grand_total|floatformat:2 }}</strong></span>
-      </div>
+{% block content %}
+<div class="sa-page-header">
+  <div>
+    <h1 class="sa-page-title">月度学生账单汇总</h1>
+    <p class="sa-page-subtitle">按月份自动聚合每位学生的计费课次、试听情况与应交学费</p>
+  </div>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="month" value="{{ month }}" />
+    <input type="hidden" name="course_id" value="{{ selected_course_id }}" />
+    <input type="hidden" name="student_query" value="{{ student_query }}" />
+    <button type="submit" class="btn btn-success"><i class="fas fa-file-excel me-1"></i>导出本月账单 Excel</button>
+  </form>
+</div>
 
-      <div class="card shadow-sm">
-        <div class="card-body p-0">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-              <thead class="table-primary">
-                <tr>
-                  <th>学号</th>
-                  <th>学生姓名</th>
-                  <th>课程</th>
-                  <th>计费次数</th>
-                  <th>试听次数</th>
-                  <th>缺席/请假</th>
-                  <th>本月应交(元)</th>
-                  <th>明细</th>
-                </tr>
+<div class="sa-card sa-card-body mb-4">
+  <form method="get" id="month_filter_form" class="row g-3 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label">月份</label>
+      <div class="d-flex gap-2">
+        <input type="month" id="month_input" name="month" value="{{ month }}" class="form-control" />
+      </div>
+      <div class="d-flex gap-1 mt-1">
+        <button type="button" class="sa-preset-btn" onclick="setMonthOffset(0)">本月</button>
+        <button type="button" class="sa-preset-btn" onclick="setMonthOffset(-1)">上月</button>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">课程（可选）</label>
+      <select name="course_id" class="form-select">
+        <option value="">-- 全部所辖课程 --</option>
+        {% for c in courses %}
+        <option value="{{ c.id }}" {% if selected_course_id|stringformat:"s" == c.id|stringformat:"s" %}selected{% endif %}>{{ c.course_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">学生姓名 / 学号（可选）</label>
+      <input type="text" name="student_query" value="{{ student_query }}" class="form-control" placeholder="输入姓名或学号" />
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-primary w-100">查询</button>
+    </div>
+  </form>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4">
+    <div class="sa-kpi">
+      <div><div class="sa-kpi-label">统计月份</div><div class="sa-kpi-value">{{ month }}</div></div>
+      <div class="sa-kpi-icon sa-kpi-icon--indigo"><i class="fas fa-calendar"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4">
+    <div class="sa-kpi">
+      <div><div class="sa-kpi-label">计费签到总人次</div><div class="sa-kpi-value">{{ total_billable }}</div></div>
+      <div class="sa-kpi-icon sa-kpi-icon--amber"><i class="fas fa-user-check"></i></div>
+    </div>
+  </div>
+  <div class="col-12 col-md-4">
+    <div class="sa-kpi">
+      <div><div class="sa-kpi-label">本月应收总额</div><div class="sa-kpi-value" style="color: var(--sa-sage);">¥{{ grand_total|floatformat:2 }}</div></div>
+      <div class="sa-kpi-icon sa-kpi-icon--sage"><i class="fas fa-yen-sign"></i></div>
+    </div>
+  </div>
+</div>
+
+<div class="sa-card">
+  <div class="table-responsive">
+    <table class="table sa-table align-middle">
+      <thead>
+        <tr>
+          <th>学号</th>
+          <th>学生姓名</th>
+          <th>涉及课程</th>
+          <th>计费次数</th>
+          <th>试听次数</th>
+          <th>缺席/请假</th>
+          <th>本月应交(元)</th>
+          <th>明细</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in summaries %}
+        <tr>
+          <td class="sa-num">{{ entry.student.student_no }}</td>
+          <td class="fw-semibold">{{ entry.student.name }}</td>
+          <td>{{ entry.courses_display }}</td>
+          <td class="sa-num"><span class="sa-badge sa-badge-sage">{{ entry.billable_count }}</span></td>
+          <td class="sa-num"><span class="sa-badge sa-badge-slate">{{ entry.trial_count }}</span></td>
+          <td class="sa-num">{{ entry.non_billable_count }}</td>
+          <td class="sa-num fw-bold" style="color: var(--sa-indigo);">¥{{ entry.total_amount_float|floatformat:2 }}</td>
+          <td>
+            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#detail_{{ entry.student.id }}">
+              展开明细
+            </button>
+          </td>
+        </tr>
+        <tr class="collapse" id="detail_{{ entry.student.id }}">
+          <td colspan="8" class="p-3" style="background: var(--sa-surface-soft);">
+            <table class="table table-sm sa-table bg-white mb-0">
+              <thead>
+                <tr><th>日期</th><th>课程</th><th>课次</th><th>定档人数</th><th>单价</th><th>状态</th><th>试听</th><th>金额</th></tr>
               </thead>
               <tbody>
-                {% for entry in summaries %}
+                {% for item in entry.items %}
                 <tr>
-                  <td>{{ entry.student.student_no }}</td>
-                  <td><strong>{{ entry.student.name }}</strong></td>
-                  <td>{{ entry.courses_display }}</td>
-                  <td><span class="badge bg-success">{{ entry.billable_count }}</span></td>
-                  <td><span class="badge bg-secondary">{{ entry.trial_count }}</span></td>
-                  <td>{{ entry.non_billable_count }}</td>
-                  <td class="fw-bold text-primary">¥{{ entry.total_amount_float|floatformat:2 }}</td>
-                  <td>
-                    <button class="btn btn-sm btn-outline-info" type="button" data-bs-toggle="collapse" data-bs-target="#detail_{{ entry.student.id }}">
-                      查看明细
-                    </button>
-                  </td>
+                  <td class="sa-num">{{ item.date|date:"Y-m-d" }}</td>
+                  <td>{{ item.course_name }}</td>
+                  <td class="sa-num">第 {{ item.session_number }} 次</td>
+                  <td class="sa-num">{{ item.enrolled_count }}人</td>
+                  <td class="sa-num">¥{{ item.unit_price|floatformat:2 }}</td>
+                  <td>{{ item.status_label }}</td>
+                  <td>{% if item.is_trial %}是{% else %}否{% endif %}</td>
+                  <td class="sa-num fw-semibold">¥{{ item.amount|floatformat:2 }}</td>
                 </tr>
-                <tr class="collapse" id="detail_{{ entry.student.id }}">
-                  <td colspan="8" class="bg-light p-3">
-                    <table class="table table-sm table-bordered mb-0 bg-white">
-                      <thead>
-                        <tr><th>日期</th><th>课程</th><th>课次</th><th>定档人数</th><th>单价</th><th>状态</th><th>试听</th><th>金额</th></tr>
-                      </thead>
-                      <tbody>
-                        {% for item in entry.items %}
-                        <tr>
-                          <td>{{ item.date|date:"Y-m-d" }}</td>
-                          <td>{{ item.course_name }}</td>
-                          <td>第{{ item.session_number }}次</td>
-                          <td>{{ item.enrolled_count }}人</td>
-                          <td>¥{{ item.unit_price|floatformat:2 }}</td>
-                          <td>{{ item.status_label }}</td>
-                          <td>{% if item.is_trial %}是{% else %}否{% endif %}</td>
-                          <td>¥{{ item.amount|floatformat:2 }}</td>
-                        </tr>
-                        {% endfor %}
-                      </tbody>
-                    </table>
-                  </td>
-                </tr>
-                {% empty %}
-                <tr><td colspan="8" class="text-center text-muted py-4">本月暂无考勤计费记录</td></tr>
                 {% endfor %}
               </tbody>
             </table>
-          </div>
-        </div>
-      </div>
-    </div>
-    <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
-  </body>
-</html>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="8">
+            <div class="sa-empty">
+              <div class="sa-empty-icon"><i class="fas fa-file-invoice"></i></div>
+              <div class="fw-semibold mb-1">{{ month }} 暂无考勤计费记录</div>
+              <div class="small">切换上方月份或先前往教师工作台录入考勤。</div>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function setMonthOffset(delta) {
+    const now = new Date();
+    now.setMonth(now.getMonth() + delta);
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    document.getElementById('month_input').value = `${y}-${m}`;
+    document.getElementById('month_filter_form').submit();
+  }
+</script>
+{% endblock %}

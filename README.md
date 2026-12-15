@@ -40,6 +40,7 @@
    ```
 
 ### 方式 B：打包为 Windows 独立可执行文件（给普通老师双击即用）
+直接双击根目录的 **`打包桌面版.bat`**，或在命令行运行：
 ```bash
 venv\Scripts\python.exe build_windows_exe.py
 ```

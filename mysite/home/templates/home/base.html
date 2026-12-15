@@ -1,0 +1,50 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}{{ settings.APP_NAME }}{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{% static 'images/班徽透明底.png' %}" />
+    <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/all.css' %}" />
+    <link rel="stylesheet" href="{% static 'styles.css' %}" />
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body>
+    {% include 'home/navbar.html' %}
+
+    <main class="{% block container_class %}container sa-main{% endblock %}">
+      {% block messages_block %}
+      {% if messages %}
+      <div class="mb-3">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }} sa-alert alert-dismissible fade show" role="alert">
+          <div class="d-flex align-items-center gap-2">
+            <i class="fas {% if 'success' in message.tags %}fa-check-circle text-success{% elif 'error' in message.tags or 'danger' in message.tags %}fa-exclamation-circle text-danger{% elif 'warning' in message.tags %}fa-exclamation-triangle text-warning{% else %}fa-info-circle text-primary{% endif %}"></i>
+            <span>{{ message }}</span>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endblock %}
+
+      {% block content %}{% endblock %}
+    </main>
+
+    {% block footer %}
+    <footer class="sa-footer">
+      <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>{{ settings.APP_NAME }} · 按班定档签到计费工作台</span>
+        <span class="sa-num">本地离线 & 云端统一版</span>
+      </div>
+    </footer>
+    {% endblock %}
+
+    <script src="{% static 'js/jquery.min.js' %}"></script>
+    <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
+    {% block extra_js %}{% endblock %}
+  </body>
+</html>

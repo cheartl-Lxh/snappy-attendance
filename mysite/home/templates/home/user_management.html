@@ -1,156 +1,145 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>账号与课程管理 - {{ settings.APP_NAME }}</title>
-    <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}" />
-    <link rel="stylesheet" href="{% static 'css/all.css' %}" />
-    <link rel="stylesheet" href="{% static 'styles.css' %}" />
-  </head>
-  <body class="bg-light">
-    {% include 'home/navbar.html' %}
-    <div class="container mt-4">
-      <h2 class="text-primary mb-4"><i class="fas fa-users-cog me-2"></i>账号、课程与权限管理</h2>
+{% extends 'home/base.html' %}
 
-      {% if messages %}
-        {% for message in messages %}
-        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-          {{ message }}
-          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-        {% endfor %}
-      {% endif %}
+{% block title %}账号与课程管理 - {{ settings.APP_NAME }}{% endblock %}
 
-      <div class="row g-4">
-        <div class="col-md-5">
-          <div class="card shadow-sm mb-4">
-            <div class="card-header bg-primary text-white"><h5 class="mb-0">新建课程</h5></div>
-            <div class="card-body">
-              <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="create_course" />
-                <div class="mb-2">
-                  <label class="form-label">课程名称</label>
-                  <input type="text" name="course_name" class="form-control" placeholder="如：高二化学班、初三数学A班" required />
-                </div>
-                <div class="mb-3">
-                  <label class="form-label">描述（可选）</label>
-                  <input type="text" name="description" class="form-control" />
-                </div>
-                <button type="submit" class="btn btn-primary btn-sm">创建课程</button>
-              </form>
-            </div>
+{% block content %}
+<div class="sa-page-header">
+  <div>
+    <h1 class="sa-page-title">账号、课程与权限管理</h1>
+    <p class="sa-page-subtitle">单机构内部管理：由管理员统一新建课程、开通教师账号与分配授课班级</p>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="sa-card mb-4">
+      <div class="sa-card-header"><h5 class="sa-card-title"><i class="fas fa-book-medical text-primary"></i>新建课程</h5></div>
+      <div class="sa-card-body">
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_course" />
+          <div class="mb-2">
+            <label class="form-label">课程名称</label>
+            <input type="text" name="course_name" class="form-control" placeholder="如：高二化学班、初三数学A班" required />
           </div>
-
-          <div class="card shadow-sm">
-            <div class="card-header bg-success text-white"><h5 class="mb-0">开通内部账号</h5></div>
-            <div class="card-body">
-              <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="create_account" />
-                <div class="mb-2">
-                  <label class="form-label">登录用户名</label>
-                  <input type="text" name="username" class="form-control" required />
-                </div>
-                <div class="mb-2">
-                  <label class="form-label">教师/人员姓名</label>
-                  <input type="text" name="teacher_name" class="form-control" placeholder="至少2个字符" required />
-                </div>
-                <div class="mb-2">
-                  <label class="form-label">初始密码</label>
-                  <input type="password" name="password" class="form-control" required />
-                </div>
-                <div class="mb-2">
-                  <label class="form-label">角色</label>
-                  <select name="role_type" class="form-select">
-                    <option value="professor">授课教师</option>
-                    <option value="admin">管理员</option>
-                  </select>
-                </div>
-                <div class="mb-3">
-                  <label class="form-label">分配授课课程（教师）</label>
-                  {% for c in courses %}
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="course_ids" value="{{ c.id }}" id="new_c_{{ c.id }}" />
-                    <label class="form-check-label" for="new_c_{{ c.id }}">{{ c.course_name }}</label>
-                  </div>
-                  {% empty %}
-                  <div class="text-muted small">暂无课程，请先创建课程</div>
-                  {% endfor %}
-                </div>
-                <button type="submit" class="btn btn-success w-100">创建并分配权限</button>
-              </form>
-            </div>
+          <div class="mb-3">
+            <label class="form-label">课程描述（可选）</label>
+            <input type="text" name="description" class="form-control" placeholder="任课说明或班型备注" />
           </div>
-        </div>
+          <button type="submit" class="btn btn-primary btn-sm px-3">创建课程</button>
+        </form>
+      </div>
+    </div>
 
-        <div class="col-md-7">
-          <div class="card shadow-sm mb-4">
-            <div class="card-header bg-info text-white"><h5 class="mb-0">教师授课权限分配</h5></div>
-            <div class="card-body">
-              {% for prof in professors %}
-              <form method="post" class="border rounded p-3 mb-3 bg-white">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="update_professor_courses" />
-                <input type="hidden" name="professor_id" value="{{ prof.id }}" />
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <strong>{{ prof.name }} <small class="text-muted">(@{{ prof.user.username }})</small></strong>
-                  <button type="submit" class="btn btn-sm btn-outline-primary">保存课程权限</button>
-                </div>
-                <div class="d-flex flex-wrap gap-3">
-                  {% for c in courses %}
-                  <div class="form-check">
-                    <input
-                      class="form-check-input"
-                      type="checkbox"
-                      name="course_ids"
-                      value="{{ c.id }}"
-                      id="p_{{ prof.id }}_c_{{ c.id }}"
-                      {% if c in prof.courses.all %}checked{% endif %}
-                    />
-                    <label class="form-check-label" for="p_{{ prof.id }}_c_{{ c.id }}">{{ c.course_name }}</label>
-                  </div>
-                  {% endfor %}
-                </div>
-              </form>
+    <div class="sa-card">
+      <div class="sa-card-header"><h5 class="sa-card-title"><i class="fas fa-user-plus text-success"></i>开通内部账号</h5></div>
+      <div class="sa-card-body">
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_account" />
+          <div class="mb-2">
+            <label class="form-label">登录用户名</label>
+            <input type="text" name="username" class="form-control" required />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">教师 / 人员姓名</label>
+            <input type="text" name="teacher_name" class="form-control" placeholder="至少2个字符" required />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">初始密码</label>
+            <input type="password" name="password" class="form-control" required />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">角色</label>
+            <select name="role_type" class="form-select">
+              <option value="professor">授课教师</option>
+              <option value="admin">管理员</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">分配授课课程（教师）</label>
+            <div class="d-flex flex-wrap gap-3">
+              {% for c in courses %}
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="course_ids" value="{{ c.id }}" id="new_c_{{ c.id }}" />
+                <label class="form-check-label" for="new_c_{{ c.id }}">{{ c.course_name }}</label>
+              </div>
               {% empty %}
-              <p class="text-muted mb-0">暂无教师账号</p>
+              <span class="text-muted small">暂无课程，请先创建课程</span>
               {% endfor %}
             </div>
           </div>
-
-          <div class="card shadow-sm">
-            <div class="card-header bg-secondary text-white"><h5 class="mb-0">系统账号列表</h5></div>
-            <div class="card-body p-0">
-              <table class="table table-hover mb-0">
-                <thead>
-                  <tr><th>用户名</th><th>角色</th><th>状态</th><th>操作</th></tr>
-                </thead>
-                <tbody>
-                  {% for u in users %}
-                  <tr>
-                    <td>{{ u.username }}</td>
-                    <td>{% if u.is_superuser %}<span class="badge bg-danger">管理员</span>{% else %}<span class="badge bg-primary">教师</span>{% endif %}</td>
-                    <td>{% if u.is_active %}<span class="badge bg-success">启用</span>{% else %}<span class="badge bg-secondary">停用</span>{% endif %}</td>
-                    <td>
-                      <form method="post" style="display:inline;">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="toggle_user_active" />
-                        <input type="hidden" name="user_id" value="{{ u.id }}" />
-                        <button type="submit" class="btn btn-sm btn-outline-warning">{% if u.is_active %}停用{% else %}启用{% endif %}</button>
-                      </form>
-                    </td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+          <button type="submit" class="btn btn-success w-100">创建并分配权限</button>
+        </form>
       </div>
     </div>
-    <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
-  </body>
-</html>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="sa-card mb-4">
+      <div class="sa-card-header"><h5 class="sa-card-title"><i class="fas fa-chalkboard-teacher text-primary"></i>教师授课权限分配</h5></div>
+      <div class="sa-card-body">
+        {% for prof in professors %}
+        <form method="post" class="border rounded-3 p-3 mb-3" style="border-color: var(--sa-border) !important; background: var(--sa-surface-soft);">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="update_professor_courses" />
+          <input type="hidden" name="professor_id" value="{{ prof.id }}" />
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div>
+              <strong>{{ prof.name }}</strong>
+              <span class="sa-badge sa-badge-slate ms-1">@{{ prof.user.username }}</span>
+            </div>
+            <button type="submit" class="btn btn-sm btn-outline-primary">保存权限</button>
+          </div>
+          <div class="d-flex flex-wrap gap-3">
+            {% for c in courses %}
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                name="course_ids"
+                value="{{ c.id }}"
+                id="p_{{ prof.id }}_c_{{ c.id }}"
+                {% if c in prof.courses.all %}checked{% endif %}
+              />
+              <label class="form-check-label" for="p_{{ prof.id }}_c_{{ c.id }}">{{ c.course_name }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        </form>
+        {% empty %}
+        <div class="sa-empty py-3">
+          <div class="small">暂无教师账号，请在左侧开通第一个教师账号。</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="sa-card">
+      <div class="sa-card-header"><h5 class="sa-card-title"><i class="fas fa-id-badge text-secondary"></i>系统账号列表</h5></div>
+      <div class="table-responsive">
+        <table class="table sa-table">
+          <thead><tr><th>用户名</th><th>角色</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td class="fw-semibold">{{ u.username }}</td>
+              <td>{% if u.is_superuser %}<span class="sa-badge sa-badge-amber">管理员</span>{% else %}<span class="sa-badge sa-badge-indigo">教师</span>{% endif %}</td>
+              <td>{% if u.is_active %}<span class="sa-badge sa-badge-sage">启用</span>{% else %}<span class="sa-badge sa-badge-slate">停用</span>{% endif %}</td>
+              <td>
+                <form method="post" style="display:inline;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="toggle_user_active" />
+                  <input type="hidden" name="user_id" value="{{ u.id }}" />
+                  <button type="submit" class="btn btn-sm btn-outline-secondary">{% if u.is_active %}停用{% else %}启用{% endif %}</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

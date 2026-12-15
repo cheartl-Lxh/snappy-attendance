@@ -1,132 +1,161 @@
-{% load static %}
+{% extends 'home/base.html' %}
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ settings.APP_NAME }}</title>
-    <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
-    <link rel="stylesheet" href="{% static 'css/all.css' %}">
-    <link rel="stylesheet" href="{% static 'styles.css' %}">
-</head>
-<body>
-    {% include 'home/navbar.html' %}
+{% block title %}概览 - {{ settings.APP_NAME }}{% endblock %}
 
-<div class="container mt-5">
-    <div class="jumbotron bg-light text-center text-primary shadow-sm border border-light">
-        <h1 class="display-4 mb-3">{{ settings.APP_NAME }}</h1>
-        <p class="lead mb-4">考勤追踪的精确性和安全性。</p>
-        <hr class="my-4 bg-primary">
-        <p class="mb-4">通过您的账户，可以高效管理班级和考勤记录。</p>
-
-        {% block login %}
-
+{% block content %}
+<div class="sa-card p-4 p-md-5 mb-4" style="background: linear-gradient(135deg, #ffffff 0%, #faf8f2 100%);">
+  <div class="row align-items-center g-4">
+    <div class="col-lg-8">
+      <span class="sa-badge sa-badge-indigo mb-3">按班级固定报名人数定档 · 自动计费</span>
+      <h1 class="fw-bold mb-3" style="font-size: 2rem; letter-spacing: -0.02em; color: var(--sa-ink);">
         {% if user.is_authenticated %}
-
-        <h1>欢迎回来: <span style="color: gray">{{user}}</span>!</h1>
-        <a href="{% url 'logout' %}">退出登录</a>
-
-        <div class="row text-center mt-4">
-            <div class="col">
-                {% if role == 'admin' %}
-                    <a href="{% url 'admin_dashboard' %}" class="btn btn-danger">管理员工作台</a>
-                {% elif role == 'professor' %}
-                    <a href="{% url 'professor_dashboard' %}" class="btn btn-success">教师工作台</a>
-                {% endif %}
-            </div>
-        </div>
-        
+          欢迎回来，{{ user.get_full_name|default:user.username }}
         {% else %}
-        
-        
-        <a class="btn btn-outline-primary btn-lg" href="{% url 'login' %}?next={% url 'home' %}" role="button">登录</a>
-
+          清晰、精准的教务签到与月结计费工作台
         {% endif %}
+      </h1>
+      <p class="mb-4" style="color: var(--sa-ink-muted); max-width: 620px; line-height: 1.7;">
+        粘贴名单即刻完成课次签到、自动识别重名与新学生、按班级报名人数档位锁定单价，并一键生成学生月度账单与 Excel 明细表。
+      </p>
 
-        {% endblock %}
+      {% if user.is_authenticated %}
+        <div class="d-flex flex-wrap gap-2">
+          {% if role == 'admin' %}
+            <a href="{% url 'admin_dashboard' %}" class="btn btn-primary px-4 py-2">
+              <i class="fas fa-chart-line me-2"></i>进入运营总览
+            </a>
+            <a href="{% url 'user_management' %}" class="btn btn-outline-primary px-3 py-2">
+              <i class="fas fa-users-cog me-1"></i>账号与课程
+            </a>
+            <a href="{% url 'rate_rules' %}" class="btn btn-outline-primary px-3 py-2">
+              <i class="fas fa-tags me-1"></i>单价规则
+            </a>
+          {% elif role == 'professor' %}
+            <a href="{% url 'professor_dashboard' %}" class="btn btn-success px-4 py-2">
+              <i class="fas fa-paste me-2"></i>开始粘贴名单录入
+            </a>
+            <a href="{% url 'monthly_bills' %}" class="btn btn-outline-primary px-3 py-2">
+              <i class="fas fa-file-invoice-dollar me-1"></i>查看月度账单
+            </a>
+          {% else %}
+            <span class="sa-badge sa-badge-amber">当前账号尚未绑定授课课程，请联系管理员分配权限</span>
+          {% endif %}
+        </div>
+      {% else %}
+        <a class="btn btn-primary btn-lg px-4" href="{% url 'login' %}?next={% url 'home' %}">
+          <i class="fas fa-sign-in-alt me-2"></i>登录工作台
+        </a>
+      {% endif %}
     </div>
 
-    {% block dashboards %}
-
-<div class="row text-center g-4">
-    <div class="col-md-6">
-        <div class="card border-danger shadow-sm hover-shadow">
-            <div class="card-body p-5">
-                <i class="fas fa-user-shield fa-3x mb-4 text-danger"></i>
-                <h5 class="card-title mb-3">管理员</h5>
-                <p class="card-text mb-4">管理系统设置和用户权限。</p>
-                <button onclick="checkAccess('admin')" class="btn btn-outline-danger btn-lg" role="button">管理员工作台</button>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card border-primary shadow-sm hover-shadow">
-            <div class="card-body p-5">
-                <i class="fas fa-chalkboard-teacher fa-3x mb-4 text-primary"></i>
-                <h5 class="card-title mb-3">老师们</h5>
-                <p class="card-text mb-4">轻松组织课程并监督出勤。</p>
-                <button onclick="checkAccess('professor')" class="btn btn-outline-primary btn-lg" role="button">老师工作台</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-{% endblock %}
-
-<div class="modal fade" id="accessDeniedModal" tabindex="-1" aria-labelledby="accessDeniedModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
-      <div class="modal-content shadow-sm">
-        <div class="modal-header bg-danger text-white">
-          <h5 class="modal-title" id="accessDeniedModalLabel">拒绝访问</h5>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <p>你没有访问此页面的权限。</p>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
-        </div>
+    <div class="col-lg-4">
+      <div class="p-3 rounded-3 border" style="background: var(--sa-surface-soft); border-color: var(--sa-border) !important;">
+        <div class="small fw-semibold text-uppercase mb-2" style="color: var(--sa-ink-subtle); letter-spacing: 0.05em;">计费核心口径</div>
+        <ul class="list-unstyled mb-0 small d-grid gap-2" style="color: var(--sa-ink-muted);">
+          <li><i class="fas fa-check-circle text-success me-2"></i>按班级正式报名人数定档，请假不涨他人单价</li>
+          <li><i class="fas fa-check-circle text-success me-2"></i>仅签到/迟到计费，缺席与试听记 0 元</li>
+          <li><i class="fas fa-check-circle text-success me-2"></i>补录沿用当节单价，插班/退班下节生效</li>
+        </ul>
       </div>
     </div>
   </div>
+</div>
 
-
-<script src="{% static 'js/jquery.min.js' %}"></script>
-<script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
-
-<script>
-// 后端传递的当前用户角色（仅admin/professor二选一）
-var userRole = "{{ role }}";
-
-/**
- * 权限校验函数
- * @param {string} requiredRole - 访问所需角色（仅支持admin/professor）
- */
-function checkAccess(requiredRole) {
-    // 仅允许admin/professor作为目标角色（防传错）
-    const validRoles = ['admin', 'professor'];
-    if (!validRoles.includes(requiredRole)) {
-        alert('无效的目标角色！仅支持管理员/教师');
-        return;
-    }
-
-    // 1. 角色不匹配 → 弹出访问拒绝模态框
-    if (userRole !== requiredRole) {
-        $('#accessDeniedModal').modal('show');
-    } 
-    // 2. 角色匹配 → 跳对应仪表盘
-    else {
-        // Django反向解析：管理员仪表盘 / 教师仪表盘
-        const targetUrl = requiredRole === 'admin' 
-            ? "{% url 'admin_dashboard' %}"  // 管理员仪表盘路由
-            : "{% url 'professor_dashboard' %}";  // 教师仪表盘路由
-        window.location.href = targetUrl;
-    }
-}
-
-</script>
-</body>
-</html>
-
-
+{% if user.is_authenticated %}
+<div class="row g-3">
+  {% if role == 'admin' %}
+  <div class="col-md-4">
+    <a href="{% url 'user_management' %}" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div>
+          <div class="sa-kpi-label">账号与课程</div>
+          <div class="fw-semibold" style="color: var(--sa-ink);">开通教师账号、分配授课班级</div>
+        </div>
+        <div class="sa-kpi-icon sa-kpi-icon--indigo"><i class="fas fa-users-cog"></i></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="{% url 'rate_rules' %}" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div>
+          <div class="sa-kpi-label">档位单价配置</div>
+          <div class="fw-semibold" style="color: var(--sa-ink);">设置人数区间与生效日期</div>
+        </div>
+        <div class="sa-kpi-icon sa-kpi-icon--amber"><i class="fas fa-tags"></i></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="{% url 'monthly_bills' %}" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div>
+          <div class="sa-kpi-label">月结对账导出</div>
+          <div class="fw-semibold" style="color: var(--sa-ink);">按月核对学生账单与 Excel</div>
+        </div>
+        <div class="sa-kpi-icon sa-kpi-icon--sage"><i class="fas fa-file-excel"></i></div>
+      </div>
+    </a>
+  </div>
+  {% elif role == 'professor' %}
+  <div class="col-md-4">
+    <a href="{% url 'professor_dashboard' %}" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div>
+          <div class="sa-kpi-label">快速录课</div>
+          <div class="fw-semibold" style="color: var(--sa-ink);">粘贴名单预览、重名消歧与补录</div>
+        </div>
+        <div class="sa-kpi-icon sa-kpi-icon--sage"><i class="fas fa-paste"></i></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="{% url 'monthly_bills' %}" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div>
+          <div class="sa-kpi-label">月度账单</div>
+          <div class="fw-semibold" style="color: var(--sa-ink);">查看本月应交汇总并导出 Excel</div>
+        </div>
+        <div class="sa-kpi-icon sa-kpi-icon--indigo"><i class="fas fa-file-invoice-dollar"></i></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="{% url 'student_fee_summary' %}" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div>
+          <div class="sa-kpi-label">学生个人明细</div>
+          <div class="fw-semibold" style="color: var(--sa-ink);">按学生与日期区间查询明细</div>
+        </div>
+        <div class="sa-kpi-icon sa-kpi-icon--amber"><i class="fas fa-user-graduate"></i></div>
+      </div>
+    </a>
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="sa-card sa-card-body h-100">
+      <div class="sa-kpi-icon sa-kpi-icon--indigo mb-3"><i class="fas fa-paste"></i></div>
+      <h5 class="fw-semibold fs-6">1. 粘贴名单即可建课</h5>
+      <p class="small mb-0" style="color: var(--sa-ink-muted);">支持空格、换行、中英文逗号、顿号混合粘贴，自动识别新学生与同名冲突。</p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="sa-card sa-card-body h-100">
+      <div class="sa-kpi-icon sa-kpi-icon--amber mb-3"><i class="fas fa-layer-group"></i></div>
+      <h5 class="fw-semibold fs-6">2. 固定报名人数定档</h5>
+      <p class="small mb-0" style="color: var(--sa-ink-muted);">班级规模决定单价，个别学生请假或试听不改变其他学生当节费用。</p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="sa-card sa-card-body h-100">
+      <div class="sa-kpi-icon sa-kpi-icon--sage mb-3"><i class="fas fa-file-excel"></i></div>
+      <h5 class="fw-semibold fs-6">3. 一键月结与导出</h5>
+      <p class="small mb-0" style="color: var(--sa-ink-muted);">按月自动汇总每位学生出勤次数与应交金额，支持直接导出规范化 Excel。</p>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
