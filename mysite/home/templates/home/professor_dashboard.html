@@ -219,9 +219,10 @@
         <span class="sa-badge sa-badge-amber">沿用该节已定单价</span>
       </div>
       <div class="sa-card-body">
-        <form method="post">
+        <form method="post" id="makeup_attendance_form">
           {% csrf_token %}
           <input type="hidden" name="action" value="makeup_record_attendance" />
+          <input type="hidden" name="makeup_preview_confirmed" id="makeup_preview_confirmed" value="0" />
 
           <div class="mb-3">
             <label class="form-label">选择已有课次</label>
@@ -238,7 +239,7 @@
 
           <div class="mb-3">
             <label class="form-label">补录学生姓名</label>
-            <textarea class="form-control" name="makeup_student_names" rows="3" placeholder="支持换行、空格、逗号、顿号分隔" required></textarea>
+            <textarea class="form-control" id="makeup_student_names" name="makeup_student_names" rows="3" placeholder="支持换行、空格、逗号、顿号分隔" required></textarea>
           </div>
 
           <div class="row g-2 mb-3">
@@ -260,9 +261,25 @@
             <label class="form-check-label small" for="makeup_is_trial">试听学生（免费，不计入报名档位）</label>
           </div>
 
-          <button type="submit" class="btn btn-warning w-100">
-            <i class="fas fa-plus-circle me-1"></i>补录并重算本节费用
-          </button>
+          <div id="makeup_preview_panel" class="border rounded-3 p-2 mb-3" style="display:none; background: var(--sa-surface-soft);">
+            <div class="small fw-semibold mb-1">补录名单核对（<span id="makeup_preview_count" class="sa-num">0</span> 人）</div>
+            <div class="table-responsive" style="max-height:200px;overflow:auto;">
+              <table class="table table-sm sa-table bg-white mb-0">
+                <thead><tr><th>纳入</th><th>姓名</th><th>重名确认</th><th>试听</th></tr></thead>
+                <tbody id="makeup_preview_tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="makeup_preview_error" class="alert alert-warning sa-alert small py-2 mb-3" style="display:none;"></div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="btn_makeup_preview" class="btn btn-outline-secondary">
+              <i class="fas fa-search me-1"></i>预览重名
+            </button>
+            <button type="submit" class="btn btn-warning flex-fill">
+              <i class="fas fa-plus-circle me-1"></i>补录并重算本节费用
+            </button>
+          </div>
         </form>
       </div>
     </div>
@@ -384,6 +401,18 @@
             <button type="button" class="btn btn-sm btn-outline-primary sa-session-toggle" data-bs-toggle="collapse" data-bs-target="#sess_students_{{ session.id }}" aria-expanded="false">
               <i class="fas fa-users me-1"></i>名单 ({{ session.attendance_records.count }}人)
             </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary btn-edit-session"
+              data-session-id="{{ session.id }}"
+              data-session-num="{{ session.session_number }}"
+              data-session-date="{{ session.date|date:'Y-m-d' }}"
+              data-start-time="{% if session.start_time %}{{ session.start_time|time:'H:i' }}{% endif %}"
+              data-end-time="{% if session.end_time %}{{ session.end_time|time:'H:i' }}{% endif %}"
+              data-bs-toggle="modal"
+              data-bs-target="#editSessionModal"
+              title="修改上课日期或时间段"
+            >改期</button>
             <form method="post" class="d-inline-flex align-items-center gap-1">
               {% csrf_token %}
               <input type="hidden" name="action" value="update_session_tier" />
@@ -519,6 +548,43 @@
 {% if classes|length == 0 %}
 <div class="alert alert-info sa-alert mt-3">您还没有被分配任何授课课程，请联系管理员分配课程权限。</div>
 {% endif %}
+
+{% if selected_course %}
+<div class="modal fade" id="editSessionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: var(--sa-radius);">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_session_info" />
+        <input type="hidden" name="course_id" value="{{ selected_course.id }}" />
+        <input type="hidden" name="session_id" id="edit_sess_id" />
+        <div class="modal-header border-bottom-0 pb-1">
+          <h5 class="modal-title fw-bold"><i class="fas fa-calendar-edit text-primary me-2"></i>修改第 <span id="edit_sess_num"></span> 次课日期与时段</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body pt-2 row g-3">
+          <div class="col-12">
+            <label class="form-label">上课日期</label>
+            <input type="date" name="session_date" id="edit_sess_date" class="form-control" required />
+          </div>
+          <div class="col-6">
+            <label class="form-label">开始时间（可选）</label>
+            <input type="time" name="start_time" id="edit_sess_start" class="form-control" />
+          </div>
+          <div class="col-6">
+            <label class="form-label">结束时间（可选）</label>
+            <input type="time" name="end_time" id="edit_sess_end" class="form-control" />
+          </div>
+        </div>
+        <div class="modal-footer border-top-0 pt-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary btn-sm px-3">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
@@ -637,25 +703,9 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   });
 
-  // 粘贴名单预览（安全 DOM 创建，避免 XSS + 去除生硬 alert）
-  const btnPreview = document.getElementById('btn_preview_names');
-  const previewPanel = document.getElementById('preview_panel');
-  const previewTbody = document.getElementById('preview_tbody');
-  const previewCount = document.getElementById('preview_count');
-  const previewHint = document.getElementById('preview_tier_hint');
-  const previewError = document.getElementById('preview_error');
+  // 通用安全名单预览（录课与补录复用，避免 XSS 与重复逻辑）
   const bulkForm = document.getElementById('bulk_attendance_form');
   const bulkSubmitBtn = document.getElementById('btn_submit_bulk');
-
-  function showPreviewErr(msg) {
-    if (!previewError) return;
-    previewError.textContent = msg;
-    previewError.style.display = 'block';
-  }
-  function clearPreviewErr() {
-    if (previewError) { previewError.textContent = ''; previewError.style.display = 'none'; }
-  }
-
   if (bulkForm && bulkSubmitBtn) {
     bulkForm.addEventListener('submit', function() {
       bulkSubmitBtn.disabled = true;
@@ -663,17 +713,32 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  if (btnPreview) {
-    btnPreview.addEventListener('click', function() {
-      clearPreviewErr();
-      const text = namesTextarea.value.trim();
-      if (!text) { showPreviewErr('请先在上方粘贴学生姓名'); return; }
-      const csrf = document.querySelector('#bulk_attendance_form input[name="csrfmiddlewaretoken"]').value;
+  function setupNamePreview(cfg) {
+    const btn = document.getElementById(cfg.btnId);
+    const textarea = document.getElementById(cfg.textareaId);
+    const panel = document.getElementById(cfg.panelId);
+    const tbody = document.getElementById(cfg.tbodyId);
+    const countEl = document.getElementById(cfg.countId);
+    const hintEl = cfg.hintId ? document.getElementById(cfg.hintId) : null;
+    const errEl = document.getElementById(cfg.errId);
+    const confirmedInput = document.getElementById(cfg.confirmedId);
+    if (!btn || !textarea) return;
+
+    const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
+    const clearErr = () => { if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; } };
+
+    textarea.addEventListener('input', () => { if (confirmedInput) confirmedInput.value = '0'; });
+
+    btn.addEventListener('click', () => {
+      clearErr();
+      const text = textarea.value.trim();
+      if (!text) { showErr('请先在上方粘贴学生姓名'); return; }
+      const csrf = document.querySelector(`#${cfg.formId} input[name="csrfmiddlewaretoken"]`).value;
       const body = new URLSearchParams({
         course_id: '{{ selected_course.id|default:"" }}',
         student_names: text,
-        tier_student_count: tierInput ? tierInput.value : '',
-        attendance_time: attTimeInput ? attTimeInput.value : ''
+        tier_student_count: cfg.tierInput ? cfg.tierInput.value : '',
+        attendance_time: cfg.attTimeInput ? cfg.attTimeInput.value : ''
       });
       fetch("{% url 'attendance_preview' %}", {
         method: 'POST',
@@ -683,13 +748,12 @@ document.addEventListener('DOMContentLoaded', function() {
       })
       .then(r => r.json())
       .then(data => {
-        if (data.error) { showPreviewErr(data.error); return; }
-        previewTbody.innerHTML = '';
-        previewCount.textContent = data.count;
-        previewHint.textContent = `本节定档 ${data.enrolled_count} 人 · 适用单价 ¥${Number(data.current_unit_price).toFixed(2)}/人/节`;
+        if (data.error) { showErr(data.error); return; }
+        tbody.innerHTML = '';
+        countEl.textContent = data.count;
+        if (hintEl) hintEl.textContent = `本节定档 ${data.enrolled_count} 人 · 适用单价 ¥${Number(data.current_unit_price).toFixed(2)}/人/节`;
         (data.items || []).forEach(item => {
           const tr = document.createElement('tr');
-
           const tdInc = document.createElement('td');
           tdInc.className = 'text-center';
           const chkInc = document.createElement('input');
@@ -756,14 +820,46 @@ document.addEventListener('DOMContentLoaded', function() {
           tr.appendChild(tdName);
           tr.appendChild(tdMatch);
           tr.appendChild(tdTrial);
-          previewTbody.appendChild(tr);
+          tbody.appendChild(tr);
         });
-        previewConfirmed.value = '1';
-        previewPanel.style.display = 'block';
+        if (confirmedInput) confirmedInput.value = '1';
+        panel.style.display = 'block';
       })
-      .catch(() => showPreviewErr('预览解析失败，请稍后重试'));
+      .catch(() => showErr('预览解析失败，请稍后重试'));
     });
   }
+
+  setupNamePreview({
+    btnId: 'btn_preview_names', formId: 'bulk_attendance_form', textareaId: 'bulk_student_names',
+    panelId: 'preview_panel', tbodyId: 'preview_tbody', countId: 'preview_count',
+    hintId: 'preview_tier_hint', errId: 'preview_error', confirmedId: 'preview_confirmed',
+    tierInput: tierInput, attTimeInput: attTimeInput
+  });
+  setupNamePreview({
+    btnId: 'btn_makeup_preview', formId: 'makeup_attendance_form', textareaId: 'makeup_student_names',
+    panelId: 'makeup_preview_panel', tbodyId: 'makeup_preview_tbody', countId: 'makeup_preview_count',
+    hintId: null, errId: 'makeup_preview_error', confirmedId: 'makeup_preview_confirmed',
+    tierInput: null, attTimeInput: null
+  });
+
+  // 修改课次日期与时段弹窗
+  const editStartEl = document.getElementById('edit_sess_start');
+  const editEndEl = document.getElementById('edit_sess_end');
+  document.querySelectorAll('.btn-edit-session').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('edit_sess_id').value = btn.dataset.sessionId;
+      document.getElementById('edit_sess_num').textContent = btn.dataset.sessionNum;
+      document.getElementById('edit_sess_date').value = btn.dataset.sessionDate;
+      if (editStartEl) editStartEl.value = btn.dataset.startTime || '';
+      if (editEndEl) editEndEl.value = btn.dataset.endTime || '';
+    });
+  });
+  if (editStartEl && editEndEl) {
+    editStartEl.addEventListener('change', () => {
+      if (editStartEl.value) editEndEl.value = addTwoHours(editStartEl.value);
+    });
+  }
+
   // 课次名单批量展开 / 收起
   const toggleAllBtn = document.getElementById('btn_toggle_all_sessions');
   if (toggleAllBtn) {

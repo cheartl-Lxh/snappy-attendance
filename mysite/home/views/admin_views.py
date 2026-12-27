@@ -1,4 +1,7 @@
+import os
 import platform
+import sqlite3
+import tempfile
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -9,7 +12,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Count, Max, Q
-from django.http import HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
@@ -91,6 +94,17 @@ class UserManagementView(LoginRequiredMixin, View):
                 target.is_active = not target.is_active
                 target.save(update_fields=['is_active'])
                 messages.success(request, f"账号 {target.username} 状态已更新为：{'启用' if target.is_active else '停用'}")
+
+        elif action == 'reset_password':
+            user_id = request.POST.get('user_id')
+            new_password = request.POST.get('new_password') or ''
+            target = get_object_or_404(User, id=user_id)
+            if len(new_password) < 6:
+                messages.error(request, "重置密码至少需要 6 个字符")
+            else:
+                target.set_password(new_password)
+                target.save(update_fields=['password'])
+                messages.success(request, f"已重置账号「{target.username}」的登录密码")
 
         elif action == 'create_course':
             course_name = (request.POST.get('course_name') or '').strip()
@@ -378,12 +392,13 @@ class SystemStatusView(LoginRequiredMixin, View):
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request):
+        db_engine = django_settings.DATABASES['default']['ENGINE'].split('.')[-1]
         status_info = {
             '系统版本': 'Snappy Attendance v2.2',
             '运行模式': getattr(django_settings, 'APP_MODE', 'local'),
             'Python版本': f'Python {platform.python_version()}',
             'Django版本': f'Django {django.get_version()}',
-            '数据库引擎': django_settings.DATABASES['default']['ENGINE'].split('.')[-1],
+            '数据库引擎': db_engine,
         }
         model_status = {
             'AttendanceRateRule': '✓ 已定义',
@@ -395,6 +410,56 @@ class SystemStatusView(LoginRequiredMixin, View):
         return render(request, self.template_name, {
             'status_info': status_info,
             'model_status': model_status,
+            'is_sqlite': db_engine == 'sqlite3',
             'is_professor': _get_professor(request.user) is not None,
             'role': 'admin',
         })
+
+
+class DatabaseBackupView(LoginRequiredMixin, View):
+    """管理员专用：使用 SQLite 在线备份 API 导出一致性数据库快照。"""
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        if not _is_admin(request.user):
+            return HttpResponseForbidden("仅管理员可导出数据库备份")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request):
+        db_cfg = django_settings.DATABASES['default']
+        if not db_cfg['ENGINE'].endswith('sqlite3'):
+            messages.warning(request, "当前为外置云端数据库，请通过数据库控制台或 pg_dump/mysqldump 备份")
+            return redirect('system_status')
+
+        db_path = str(db_cfg['NAME'])
+        if db_path == ':memory:' or not os.path.exists(db_path):
+            messages.error(request, "未找到可导出的 SQLite 数据库文件")
+            return redirect('system_status')
+
+        fd, tmp_path = tempfile.mkstemp(suffix='.sqlite3')
+        os.close(fd)
+        src_conn = None
+        dst_conn = None
+        try:
+            src_conn = sqlite3.connect(db_path)
+            dst_conn = sqlite3.connect(tmp_path)
+            src_conn.backup(dst_conn)
+            dst_conn.close()
+            dst_conn = None
+            src_conn.close()
+            src_conn = None
+            with open(tmp_path, 'rb') as f:
+                data = f.read()
+        finally:
+            if dst_conn is not None:
+                dst_conn.close()
+            if src_conn is not None:
+                src_conn.close()
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+        filename = f"snappy_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sqlite3"
+        resp = HttpResponse(data, content_type='application/octet-stream')
+        resp['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return resp

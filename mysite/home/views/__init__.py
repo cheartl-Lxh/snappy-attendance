@@ -1,4 +1,4 @@
-from .admin_views import AdminDashboardView, RateRulesView, SystemStatusView, UserManagementView
+from .admin_views import AdminDashboardView, DatabaseBackupView, RateRulesView, SystemStatusView, UserManagementView
 from .auth_views import (
     ChangePasswordView,
     auth_register,
@@ -27,6 +27,7 @@ __all__ = [
     'health_check',
     'parse_student_names',
     'AdminDashboardView',
+    'DatabaseBackupView',
     'RateRulesView',
     'SystemStatusView',
     'UserManagementView',

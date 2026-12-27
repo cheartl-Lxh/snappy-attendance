@@ -1,11 +1,14 @@
-from datetime import date, timedelta
+from datetime import date, time as dtime, timedelta
 from decimal import Decimal
 from io import BytesIO
+import os
+import sqlite3
+import tempfile
 
 from captcha.models import CaptchaStore
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 import openpyxl
@@ -511,3 +514,86 @@ class PermissionAndExportTest(TestCase):
         for legacy_name in ('attendance_management', 'professor_attendance', 'confirmation'):
             with self.assertRaises(NoReverseMatch):
                 reverse(legacy_name)
+
+    def test_admin_password_reset_session_reschedule_makeup_preview_and_db_backup(self):
+        # 1. 管理员前台重置教师密码
+        self.client.force_login(self.admin)
+        self.client.post(
+            reverse('user_management'),
+            {'action': 'reset_password', 'user_id': self.prof_b_user.id, 'new_password': 'ResetPass#99'},
+        )
+        self.prof_b_user.refresh_from_db()
+        self.assertTrue(self.prof_b_user.check_password('ResetPass#99'))
+
+        # 2. 课次改期/改时段（教师仅可改自己课程，越权返回 403）
+        self.client.force_login(self.prof_a_user)
+        forbidden = self.client.post(
+            reverse('professor_dashboard'),
+            {
+                'action': 'update_session_info',
+                'session_id': self.session_b.id,
+                'course_id': self.course_b.id,
+                'session_date': '2026-09-12',
+            },
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        self.client.force_login(self.prof_b_user)
+        resched = self.client.post(
+            reverse('professor_dashboard'),
+            {
+                'action': 'update_session_info',
+                'session_id': self.session_b.id,
+                'course_id': self.course_b.id,
+                'session_date': '2026-09-12',
+                'start_time': '14:30',
+                'end_time': '16:30',
+            },
+        )
+        self.assertEqual(resched.status_code, 302)
+        self.session_b.refresh_from_db()
+        self.assertEqual(self.session_b.date, date(2026, 9, 12))
+        self.assertEqual(self.session_b.start_time, dtime(14, 30))
+        self.assertEqual(self.session_b.end_time, dtime(16, 30))
+        self.assertEqual(Attendance.objects.get(session=self.session_b, student=self.student_b).date, date(2026, 9, 12))
+
+        # 3. 补录支持同名消歧预览提交
+        dup1 = Student.objects.create(name="重名补录")
+        dup2 = Student.objects.create(name="重名补录")
+        mk_resp = self.client.post(
+            reverse('professor_dashboard'),
+            {
+                'action': 'makeup_record_attendance',
+                'session_id': self.session_b.id,
+                'makeup_student_names': '重名补录',
+                'makeup_attendance_time': '2026-09-12T14:30',
+                'makeup_status': 'present',
+                'makeup_preview_confirmed': '1',
+                'include_0': '1',
+                'resolved_id_0': str(dup2.id),
+            },
+        )
+        self.assertEqual(mk_resp.status_code, 302)
+        self.assertTrue(Attendance.objects.filter(session=self.session_b, student=dup2).exists())
+        self.assertFalse(Attendance.objects.filter(session=self.session_b, student=dup1).exists())
+
+        # 4. 数据库在线备份接口：非管理员返回 403；管理员可下载合法 SQLite 文件
+        self.assertEqual(self.client.get(reverse('download_db_backup')).status_code, 403)
+        self.client.force_login(self.admin)
+        fd, tmp_db = tempfile.mkstemp(suffix='.sqlite3')
+        os.close(fd)
+        try:
+            conn = sqlite3.connect(tmp_db)
+            try:
+                conn.execute('CREATE TABLE t_ping (id INTEGER PRIMARY KEY)')
+                conn.execute('INSERT INTO t_ping (id) VALUES (1)')
+                conn.commit()
+            finally:
+                conn.close()
+            with override_settings(DATABASES={'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': tmp_db}}):
+                backup_resp = self.client.get(reverse('download_db_backup'))
+            self.assertEqual(backup_resp.status_code, 200)
+            self.assertTrue(backup_resp.content.startswith(b'SQLite format 3\x00'))
+        finally:
+            if os.path.exists(tmp_db):
+                os.remove(tmp_db)

@@ -151,9 +151,9 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
             attendance_count = (
                 fee_obj.attendance_count
                 if fee_obj
-                else s.attendance_records.filter(status__in=BILLABLE_STATUSES, is_trial=False).count()
+                else sum(1 for r in s.attendance_records.all() if r.status in BILLABLE_STATUSES and not r.is_trial)
             )
-            rec = s.attendance_records.filter(student=sel_student).first()
+            rec = next((r for r in s.attendance_records.all() if r.student_id == sel_student.id), None)
             attended = bool(rec and rec.status in BILLABLE_STATUSES)
             share = Decimal('0.00')
             if rec and rec.calculated_fee is not None:
@@ -226,17 +226,6 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                 context['sessions_page'] = paginator.page(1)
             context['sessions_for_select'] = sessions_qs[:200]
 
-        if context.get('student_details'):
-            try:
-                sd_page = int(request.GET.get('sd_page', 1))
-            except (ValueError, TypeError):
-                sd_page = 1
-            sd_paginator = Paginator(context['student_details'], 20)
-            try:
-                context['student_details_page'] = sd_paginator.page(sd_page)
-            except (EmptyPage, PageNotAnInteger):
-                context['student_details_page'] = sd_paginator.page(1)
-
     def post(self, request):
         action = request.POST.get('action')
         handlers = {
@@ -244,6 +233,7 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
             'makeup_record_attendance': self._makeup_record_attendance,
             'update_attendance_status': self._update_attendance_status,
             'update_session_tier': self._update_session_tier,
+            'update_session_info': self._update_session_info,
             'delete_session': self._delete_session,
             'add_student': self._add_student,
             'toggle_enrollment_status': self._toggle_enrollment_status,
@@ -256,6 +246,39 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
 
         messages.error(request, "未知的操作")
         return redirect('professor_dashboard')
+
+    def _record_students_to_session(
+        self, request, course, session, student_names, preview_used,
+        status, att_date, att_time, source, default_trial=False,
+    ):
+        """解析/创建学生档案并批量写入该课次考勤记录（录入与补录共用）。"""
+        success_count = 0
+        created_students = []
+        for idx, student_name in enumerate(student_names):
+            if preview_used and request.POST.get(f'include_{idx}') != '1':
+                continue
+            resolved_id = request.POST.get(f'resolved_id_{idx}', '') if preview_used else ''
+            is_trial = (request.POST.get(f'is_trial_{idx}') == '1') if preview_used else default_trial
+
+            student, created, effective_trial = _resolve_or_create_student_and_enroll(
+                course, student_name, resolved_id=resolved_id, is_trial=is_trial
+            )
+            if created:
+                created_students.append(f"{student.name}({student.student_no})")
+
+            Attendance.objects.update_or_create(
+                student=student,
+                session=session,
+                defaults={
+                    'date': att_date,
+                    'timestamp': att_time,
+                    'status': status,
+                    'is_trial': effective_trial,
+                    'source': source,
+                },
+            )
+            success_count += 1
+        return success_count, created_students
 
     def _bulk_record_attendance(self, request):
         """批量记录一节课签到（一节课独立定档、支持原班定档人数、预览确认、同名消歧、试听）。"""
@@ -314,33 +337,10 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                     tier_student_count=tier_count_val,
                 )
 
-                success_count = 0
-                created_students = []
-
-                for idx, student_name in enumerate(student_names):
-                    if preview_used and request.POST.get(f'include_{idx}') != '1':
-                        continue
-                    resolved_id = request.POST.get(f'resolved_id_{idx}', '') if preview_used else ''
-                    is_trial = (request.POST.get(f'is_trial_{idx}') == '1') if preview_used else False
-
-                    student, created, effective_trial = _resolve_or_create_student_and_enroll(
-                        course, student_name, resolved_id=resolved_id, is_trial=is_trial
-                    )
-                    if created:
-                        created_students.append(f"{student.name}({student.student_no})")
-
-                    Attendance.objects.update_or_create(
-                        student=student,
-                        session=session,
-                        defaults={
-                            'date': local_att_time.date(),
-                            'timestamp': attendance_time,
-                            'status': status,
-                            'is_trial': effective_trial,
-                            'source': 'manual',
-                        },
-                    )
-                    success_count += 1
+                success_count, created_students = self._record_students_to_session(
+                    request, course, session, student_names, preview_used,
+                    status, local_att_time.date(), attendance_time, 'manual',
+                )
 
                 if success_count == 0:
                     raise ValueError("未勾选任何有效学生，已取消创建课次")
@@ -363,12 +363,15 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
         return redirect(f"{request.path}?course_id={course_id}")
 
     def _makeup_record_attendance(self, request):
-        """补录学生签到 - 追加到已有课次并重算该节（保持该节已定单价不变）。"""
+        """补录学生签到 - 追加到已有课次并重算该节（保持该节已定单价不变，支持预览消歧）。"""
         session_id = request.POST.get('session_id')
         student_names_text = request.POST.get('makeup_student_names')
         attendance_time_str = request.POST.get('makeup_attendance_time')
         status = request.POST.get('makeup_status', 'present')
+        if status not in ('present', 'late', 'absent', 'leave'):
+            status = 'present'
         is_trial = request.POST.get('makeup_is_trial') == '1'
+        preview_used = request.POST.get('makeup_preview_confirmed') == '1'
 
         session = get_object_or_404(Session, id=session_id)
         course = session.course
@@ -396,28 +399,12 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
                 pass
 
             with transaction.atomic():
-                success_count = 0
-                created_students = []
-                for student_name in student_names:
-                    student, created, effective_trial = _resolve_or_create_student_and_enroll(
-                        course, student_name, is_trial=is_trial
-                    )
-                    if created:
-                        created_students.append(f"{student.name}({student.student_no})")
-
-                    Attendance.objects.update_or_create(
-                        student=student,
-                        session=session,
-                        defaults={
-                            'date': session.date,
-                            'timestamp': attendance_time,
-                            'status': status,
-                            'is_trial': effective_trial,
-                            'source': 'makeup',
-                        },
-                    )
-                    success_count += 1
-
+                success_count, created_students = self._record_students_to_session(
+                    request, course, session, student_names, preview_used,
+                    status, session.date, attendance_time, 'makeup', default_trial=is_trial,
+                )
+                if success_count == 0:
+                    raise ValueError("未勾选任何有效学生，未执行补录")
                 fee_total = calculate_session_fee(session)
 
             message_parts = [f"成功补录 {success_count} 个学生（本节总费用更新为 ¥{fee_total:.2f}）"]
@@ -549,6 +536,42 @@ class ProfessorDashboardView(LoginRequiredMixin, View):
             messages.success(request, f"第 {session.session_number} 次课已重算（总额 ¥{fee:.2f}）")
         except Exception as e:
             messages.error(request, f"更新定档人数失败: {str(e)}")
+        return redirect(f"{request.path}?course_id={course_id or session.course_id}")
+
+    def _update_session_info(self, request):
+        """修改已有课次的上课日期或开始/结束时间，并同步考勤日期与费用。"""
+        session_id = request.POST.get('session_id')
+        course_id = request.POST.get('course_id')
+        session = get_object_or_404(Session, id=session_id)
+        if not _user_can_access_course(request.user, session.course):
+            return HttpResponseForbidden("无权限修改此课次")
+
+        try:
+            date_raw = (request.POST.get('session_date') or '').strip()
+            start_raw = (request.POST.get('start_time') or '').strip()
+            end_raw = (request.POST.get('end_time') or '').strip()
+            if not date_raw:
+                raise ValueError("请选择上课日期")
+
+            new_date = date.fromisoformat(date_raw)
+            new_start = datetime.strptime(start_raw, '%H:%M').time() if start_raw else None
+            new_end = datetime.strptime(end_raw, '%H:%M').time() if end_raw else None
+            if new_start and new_end and new_end <= new_start:
+                raise ValueError("结束时间必须晚于开始时间")
+
+            with transaction.atomic():
+                date_changed = (session.date != new_date)
+                session.date = new_date
+                session.start_time = new_start
+                session.end_time = new_end
+                session.save(update_fields=['date', 'start_time', 'end_time'])
+                if date_changed:
+                    Attendance.objects.filter(session=session).update(date=new_date)
+                calculate_session_fee(session, force_recompute_tier=date_changed)
+            messages.success(request, f"已更新第 {session.session_number} 次课的日期与时段")
+        except Exception as e:
+            messages.error(request, f"修改课次日期/时间失败: {str(e)}")
+
         return redirect(f"{request.path}?course_id={course_id or session.course_id}")
 
     def _delete_session(self, request):

@@ -8,7 +8,12 @@
     <h1 class="sa-page-title">系统运行状态</h1>
     <p class="sa-page-subtitle">当前运行模式、数据库引擎与核心模块健康检查</p>
   </div>
-  <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-primary btn-sm">返回运营总览</a>
+  <div class="d-flex gap-2">
+    {% if is_sqlite %}
+    <a href="{% url 'download_db_backup' %}" class="btn btn-success btn-sm"><i class="fas fa-download me-1"></i>下载数据库备份 (.sqlite3)</a>
+    {% endif %}
+    <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-primary btn-sm">返回运营总览</a>
+  </div>
 </div>
 
 <div class="row g-4">

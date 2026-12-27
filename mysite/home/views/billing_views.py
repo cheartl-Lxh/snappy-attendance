@@ -436,9 +436,9 @@ class StudentFeeSummaryView(LoginRequiredMixin, View):
             attendance_count = (
                 fee_obj.attendance_count
                 if fee_obj
-                else s.attendance_records.filter(status__in=BILLABLE_STATUSES, is_trial=False).count()
+                else sum(1 for r in s.attendance_records.all() if r.status in BILLABLE_STATUSES and not r.is_trial)
             )
-            rec = s.attendance_records.filter(student=student).first()
+            rec = next((r for r in s.attendance_records.all() if r.student_id == student.id), None)
             attended = bool(rec and rec.status in BILLABLE_STATUSES)
 
             share = Decimal('0.00')

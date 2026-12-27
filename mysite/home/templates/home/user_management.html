@@ -126,7 +126,15 @@
               <td class="fw-semibold">{{ u.username }}</td>
               <td>{% if u.is_superuser %}<span class="sa-badge sa-badge-amber">管理员</span>{% else %}<span class="sa-badge sa-badge-indigo">教师</span>{% endif %}</td>
               <td>{% if u.is_active %}<span class="sa-badge sa-badge-sage">启用</span>{% else %}<span class="sa-badge sa-badge-slate">停用</span>{% endif %}</td>
-              <td>
+              <td class="text-nowrap">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-primary me-1 btn-reset-pwd"
+                  data-user-id="{{ u.id }}"
+                  data-username="{{ u.username }}"
+                  data-bs-toggle="modal"
+                  data-bs-target="#resetPwdModal"
+                >重置密码</button>
                 <form method="post" style="display:inline;" data-confirm="{% if u.is_active %}确定停用账号「{{ u.username }}」吗？停用后该账号将无法登录。{% else %}确定重新启用账号「{{ u.username }}」吗？{% endif %}" data-confirm-title="{% if u.is_active %}停用账号确认{% else %}启用账号确认{% endif %}" data-confirm-btn="{% if u.is_active %}确认停用{% else %}确认启用{% endif %}">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="toggle_user_active" />
@@ -142,4 +150,40 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="resetPwdModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: var(--sa-radius);">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reset_password" />
+        <input type="hidden" name="user_id" id="reset_pwd_user_id" />
+        <div class="modal-header border-bottom-0 pb-1">
+          <h5 class="modal-title fw-bold"><i class="fas fa-key text-primary me-2"></i>重置账号密码</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body pt-2">
+          <p class="small text-muted mb-3">正在为账号 <strong id="reset_pwd_username"></strong> 设置新的临时登录密码：</p>
+          <label class="form-label">新密码（至少 6 位）</label>
+          <input type="password" name="new_password" class="form-control" minlength="6" required placeholder="输入新密码后通知老师及时改密" />
+        </div>
+        <div class="modal-footer border-top-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary btn-sm px-3">确认重置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.querySelectorAll('.btn-reset-pwd').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('reset_pwd_user_id').value = btn.dataset.userId;
+      document.getElementById('reset_pwd_username').textContent = btn.dataset.username;
+    });
+  });
+</script>
 {% endblock %}

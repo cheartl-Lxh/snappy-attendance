@@ -51,7 +51,6 @@ def main():
             '--add-data', f'{STAGE_DIR}{sep}mysite',
             '--collect-all', 'captcha',
             '--collect-all', 'simpleui',
-            '--collect-all', 'crispy_bootstrap5',
             '--collect-all', 'whitenoise',
             '--hidden-import', 'pymysql',
             '--hidden-import', 'waitress',

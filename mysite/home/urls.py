@@ -13,6 +13,7 @@ urlpatterns = [
     # 管理员专属路由
     path('admin-dashboard/', views.AdminDashboardView.as_view(), name='admin_dashboard'),
     path('system-status/', views.SystemStatusView.as_view(), name='system_status'),
+    path('system-status/backup-db/', views.DatabaseBackupView.as_view(), name='download_db_backup'),
     path('users/', views.UserManagementView.as_view(), name='user_management'),
 
     # 教师工作台与考勤管理
