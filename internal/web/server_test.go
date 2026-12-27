@@ -269,7 +269,17 @@ func TestEndToEndWorkflowPermissionsBillingAndExport(t *testing.T) {
 		t.Fatalf("expected latest session fee 9500, got %d err=%v", latestFee, err)
 	}
 
-	// 8. Admin password reset & self-service change password
+	// 8. Admin password reset & self-service change password (policy >=8 + revoke other sessions)
+	otherProfACookie, _ := loginCookie(t, conn, profAUserID)
+	_ = doFormPost(t, client, ts.URL+"/users/", adminCookie, url.Values{
+		"csrfmiddlewaretoken": {adminCSRF},
+		"action":              {"reset_password"},
+		"user_id":             {fmt.Sprint(profBUserID)},
+		"new_password":        {"short7"},
+	})
+	if _, err := auth.Authenticate(ctx, conn, "prof_b", "short7"); err == nil {
+		t.Fatal("admin reset password should reject <8 chars")
+	}
 	_ = doFormPost(t, client, ts.URL+"/users/", adminCookie, url.Values{
 		"csrfmiddlewaretoken": {adminCSRF},
 		"action":              {"reset_password"},
@@ -279,6 +289,10 @@ func TestEndToEndWorkflowPermissionsBillingAndExport(t *testing.T) {
 	if _, err := auth.Authenticate(ctx, conn, "prof_b", "ResetPass#99"); err != nil {
 		t.Fatalf("admin reset password failed: %v", err)
 	}
+	resp, _ = doGet(t, client, ts.URL+"/professor/", profBCookie)
+	if resp.StatusCode != 302 {
+		t.Fatalf("reset target old session should be invalidated, got %d", resp.StatusCode)
+	}
 	_ = doFormPost(t, client, ts.URL+"/change-password/", profACookie, url.Values{
 		"csrfmiddlewaretoken": {profACSRF},
 		"old_password":        {"pw"},
@@ -287,5 +301,21 @@ func TestEndToEndWorkflowPermissionsBillingAndExport(t *testing.T) {
 	})
 	if _, err := auth.Authenticate(ctx, conn, "prof_a", "NewStrong#2026"); err != nil {
 		t.Fatalf("self-service password change failed: %v", err)
+	}
+	if resp, _ = doGet(t, client, ts.URL+"/professor/", profACookie); resp.StatusCode != 200 {
+		t.Fatalf("current session should stay alive after change-password, got %d", resp.StatusCode)
+	}
+	if resp, _ = doGet(t, client, ts.URL+"/professor/", otherProfACookie); resp.StatusCode != 302 {
+		t.Fatalf("other device session should be revoked after change-password, got %d", resp.StatusCode)
+	}
+
+	// 9. Single-sided date filtering on /admin-dashboard/
+	_, dBody := doGet(t, client, ts.URL+"/admin-dashboard/?start_date=2099-01-01", adminCookie)
+	if !strings.Contains(dBody, "暂无匹配的课次记录") {
+		t.Fatal("single-sided start_date filter did not take effect")
+	}
+	_, dBody2 := doGet(t, client, ts.URL+"/admin-dashboard/?end_date=2026-09-11", adminCookie)
+	if !strings.Contains(dBody2, "2026-09-10") || strings.Contains(dBody2, "2026-09-12") {
+		t.Fatal("single-sided end_date filter did not take effect")
 	}
 }

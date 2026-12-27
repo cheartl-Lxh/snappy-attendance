@@ -311,10 +311,7 @@ func (s *Server) handleProfessorGet(w http.ResponseWriter, r *http.Request, su *
 				WHERE s.course_id = ?
 			`
 			args := []any{selStuID, cid}
-			if startDate != "" && endDate != "" {
-				q += " AND s.date >= ? AND s.date <= ?"
-				args = append(args, startDate, endDate)
-			}
+			q, args = appendDateRangeFilter(q, args, "s.date", startDate, endDate)
 			q += " ORDER BY s.date DESC, s.session_number DESC"
 			rows, err := s.db.QueryContext(ctx, q, args...)
 			var details []profStudentDetailRow

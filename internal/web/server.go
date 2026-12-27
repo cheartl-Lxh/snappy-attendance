@@ -420,6 +420,18 @@ func todayStr() string {
 	return time.Now().Format("2006-01-02")
 }
 
+func appendDateRangeFilter(q string, args []any, col, startDate, endDate string) (string, []any) {
+	if startDate != "" {
+		q += " AND " + col + " >= ?"
+		args = append(args, startDate)
+	}
+	if endDate != "" {
+		q += " AND " + col + " <= ?"
+		args = append(args, endDate)
+	}
+	return q, args
+}
+
 func sqlPlaceholders(ids []int64) (string, []any) {
 	ph := strings.TrimRight(strings.Repeat("?,", len(ids)), ",")
 	args := make([]any, len(ids))

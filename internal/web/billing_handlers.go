@@ -434,10 +434,7 @@ func (s *Server) handleExportExcelPost(w http.ResponseWriter, r *http.Request, s
 	if len(allowedIDs) > 0 {
 		ph, args := sqlPlaceholders(allowedIDs)
 		q := fmt.Sprintf(`SELECT id FROM sessions WHERE course_id IN (%s)`, ph)
-		if startDate != "" && endDate != "" {
-			q += " AND date >= ? AND date <= ?"
-			args = append(args, startDate, endDate)
-		}
+		q, args = appendDateRangeFilter(q, args, "date", startDate, endDate)
 		q += " ORDER BY date DESC, session_number DESC"
 		rows, err := s.db.QueryContext(ctx, q, args...)
 		if err == nil {
@@ -642,10 +639,7 @@ func (s *Server) handleStudentFeeSummaryPost(w http.ResponseWriter, r *http.Requ
 			WHERE a.student_id = ? AND s.course_id IN (%s)
 		`, ph)
 		qArgs := append([]any{stuID}, args...)
-		if startDate != "" && endDate != "" {
-			q += " AND s.date >= ? AND s.date <= ?"
-			qArgs = append(qArgs, startDate, endDate)
-		}
+		q, qArgs = appendDateRangeFilter(q, qArgs, "s.date", startDate, endDate)
 		q += " ORDER BY s.date DESC, s.session_number DESC"
 		rows, err := s.db.QueryContext(ctx, q, qArgs...)
 		if err == nil {
@@ -724,10 +718,7 @@ func (s *Server) handleExportStudentFees(w http.ResponseWriter, r *http.Request,
 			WHERE a.student_id = ? AND s.course_id IN (%s)
 		`, ph)
 		qArgs := append([]any{stuID}, args...)
-		if startDate != "" && endDate != "" {
-			q += " AND s.date >= ? AND s.date <= ?"
-			qArgs = append(qArgs, startDate, endDate)
-		}
+		q, qArgs = appendDateRangeFilter(q, qArgs, "s.date", startDate, endDate)
 		q += " ORDER BY s.date DESC"
 		rows, err := s.db.QueryContext(ctx, q, qArgs...)
 		if err == nil {

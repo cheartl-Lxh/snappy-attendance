@@ -104,10 +104,7 @@ func (s *Server) handleAdminDashboard(w http.ResponseWriter, r *http.Request, su
 	if len(courseIDs) > 0 {
 		ph, args := sqlPlaceholders(courseIDs)
 		where := fmt.Sprintf("s.course_id IN (%s)", ph)
-		if startDate != "" && endDate != "" {
-			where += " AND s.date >= ? AND s.date <= ?"
-			args = append(args, startDate, endDate)
-		}
+		where, args = appendDateRangeFilter(where, args, "s.date", startDate, endDate)
 		rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
 			SELECT s.id, s.course_id, c.course_name, s.session_number, s.date,
 			       sf.enrolled_count, sf.applicable_rate_cents, sf.calculated_fee_cents,
@@ -390,8 +387,8 @@ func (s *Server) handleUserManagementPost(w http.ResponseWriter, r *http.Request
 	case "reset_password":
 		uid, _ := strconv.ParseInt(r.FormValue("user_id"), 10, 64)
 		newPw := r.FormValue("new_password")
-		if len(newPw) < 6 {
-			s.redirectFlash(w, r, "/users/", "danger", "重置密码至少需要 6 个字符")
+		if len(newPw) < 8 {
+			s.redirectFlash(w, r, "/users/", "danger", "重置密码至少需要 8 个字符")
 			return
 		}
 		var uname string
@@ -405,7 +402,8 @@ func (s *Server) handleUserManagementPost(w http.ResponseWriter, r *http.Request
 			return
 		}
 		_, _ = s.db.ExecContext(ctx, `UPDATE users SET password = ? WHERE id = ?`, hashed, uid)
-		s.redirectFlash(w, r, "/users/", "success", fmt.Sprintf("已重置账号「%s」的登录密码", uname))
+		_, _ = s.db.ExecContext(ctx, `DELETE FROM app_sessions WHERE user_id = ? AND token != ?`, uid, su.SessionTok)
+		s.redirectFlash(w, r, "/users/", "success", fmt.Sprintf("已重置账号「%s」的登录密码，其旧登录会话已下线", uname))
 
 	default:
 		http.Redirect(w, r, "/users/", http.StatusFound)

@@ -153,7 +153,8 @@ func (s *Server) handleChangePasswordPost(w http.ResponseWriter, r *http.Request
 		http.Error(w, "更新密码失败", http.StatusInternalServerError)
 		return
 	}
-	s.redirectFlash(w, r, "/", "success", "密码已更新！后续请使用新密码登录。")
+	_, _ = s.db.ExecContext(r.Context(), `DELETE FROM app_sessions WHERE user_id = ? AND token != ?`, su.User.ID, su.SessionTok)
+	s.redirectFlash(w, r, "/", "success", "密码已更新！其他设备会话已下线，请使用新密码登录。")
 }
 
 func (s *Server) handleRegisterGet(w http.ResponseWriter, r *http.Request, su *auth.SessionUser) {
