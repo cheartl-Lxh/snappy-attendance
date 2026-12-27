@@ -95,7 +95,11 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("Snappy Attendance Go v2.0 (%s) listening on http://127.0.0.1%s", cfg.AppMode, cfg.Addr)
+		displayAddr := cfg.Addr
+		if displayAddr != "" && displayAddr[0] == ':' {
+			displayAddr = "127.0.0.1" + displayAddr
+		}
+		log.Printf("Snappy Attendance Go v2.0 (%s) listening on http://%s", cfg.AppMode, displayAddr)
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("listen error: %v", err)
 		}
