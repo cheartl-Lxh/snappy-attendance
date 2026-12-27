@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strconv"
@@ -662,7 +663,7 @@ func (s *Server) handleStudentsPost(w http.ResponseWriter, r *http.Request, su *
 	action := r.FormValue("action")
 	backURL := "/students/"
 	if q := strings.TrimSpace(r.FormValue("return_q")); q != "" {
-		backURL = "/students/?q=" + q
+		backURL = "/students/?q=" + url.QueryEscape(q)
 	}
 
 	switch action {
