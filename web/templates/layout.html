@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{block "title" .}}{{.AppName}}{{end}}</title>
+    <link rel="icon" type="image/png" href="/static/images/班徽透明底.png" />
+    <link rel="stylesheet" href="/static/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="/static/css/all.css" />
+    <link rel="stylesheet" href="/static/styles.css" />
+    {{block "extra_head" .}}{{end}}
+  </head>
+  <body>
+    <nav class="navbar navbar-expand-lg sa-navbar">
+      <div class="container sa-shell">
+        <a class="sa-brand text-nowrap" href="/">
+          <span class="sa-brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11l3 3L22 4"></path>
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+            </svg>
+          </span>
+          <span>签到计费系统</span>
+        </a>
+
+        <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#saNavbarNav" aria-controls="saNavbarNav" aria-expanded="false" aria-label="切换导航">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="saNavbarNav">
+          <ul class="navbar-nav me-auto ms-lg-3 sa-nav-links">
+            <li class="nav-item">
+              <a class="nav-link sa-nav-link {{if eq .ActiveNav "home"}}active{{end}}" href="/">
+                <i class="fas fa-compass me-1"></i>概览
+              </a>
+            </li>
+
+            {{if .IsAuthenticated}}
+              {{if .IsAdmin}}
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "admin_dashboard"}}active{{end}}" href="/admin-dashboard/">
+                  <i class="fas fa-chart-line me-1"></i>运营总览
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "users"}}active{{end}}" href="/users/">
+                  <i class="fas fa-users-cog me-1"></i>账号课程
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "rate_rules"}}active{{end}}" href="/rate-rules/">
+                  <i class="fas fa-tags me-1"></i>单价规则
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "monthly_bills"}}active{{end}}" href="/monthly-bills/">
+                  <i class="fas fa-file-invoice-dollar me-1"></i>月度账单
+                </a>
+              </li>
+              <li class="nav-item dropdown">
+                <a class="nav-link sa-nav-link dropdown-toggle {{if or (eq .ActiveNav "professor") (eq .ActiveNav "fee_calculation") (eq .ActiveNav "export_excel") (eq .ActiveNav "student_fee_summary") (eq .ActiveNav "students") (eq .ActiveNav "system_status")}}active{{end}}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                  <i class="fas fa-sliders-h me-1"></i>更多工具
+                </a>
+                <ul class="dropdown-menu shadow-sm border">
+                  <li><a class="dropdown-item" href="/professor/"><i class="fas fa-chalkboard-teacher me-2 text-muted"></i>录入工作台</a></li>
+                  <li><a class="dropdown-item" href="/students/"><i class="fas fa-id-card me-2 text-muted"></i>学生档案与报名</a></li>
+                  <li><a class="dropdown-item" href="/fee-calculation/"><i class="fas fa-calculator me-2 text-muted"></i>课次核对与重算</a></li>
+                  <li><a class="dropdown-item" href="/student-fee-summary/"><i class="fas fa-user-graduate me-2 text-muted"></i>学生个人明细</a></li>
+                  <li><a class="dropdown-item" href="/export-excel/"><i class="fas fa-file-excel me-2 text-muted"></i>综合报表导出</a></li>
+                  <li><hr class="dropdown-divider" /></li>
+                  <li><a class="dropdown-item" href="/system-status/"><i class="fas fa-server me-2 text-muted"></i>系统运行状态</a></li>
+                </ul>
+              </li>
+              {{else if eq .Role "professor"}}
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "professor"}}active{{end}}" href="/professor/">
+                  <i class="fas fa-chalkboard-teacher me-1"></i>录入工作台
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "monthly_bills"}}active{{end}}" href="/monthly-bills/">
+                  <i class="fas fa-file-invoice-dollar me-1"></i>月度账单
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "student_fee_summary"}}active{{end}}" href="/student-fee-summary/">
+                  <i class="fas fa-user-graduate me-1"></i>学生明细
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "fee_calculation"}}active{{end}}" href="/fee-calculation/">
+                  <i class="fas fa-calculator me-1"></i>课次核对
+                </a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link sa-nav-link {{if eq .ActiveNav "export_excel"}}active{{end}}" href="/export-excel/">
+                  <i class="fas fa-file-excel me-1"></i>导出
+                </a>
+              </li>
+              {{end}}
+            {{end}}
+          </ul>
+
+          <div class="d-flex align-items-center gap-2 mt-2 mt-lg-0 flex-shrink-0">
+            {{if .IsAuthenticated}}
+              {{if .IsAdmin}}
+              <span class="sa-role-chip sa-role-chip--admin"><i class="fas fa-shield-alt"></i> 管理员 · {{.User.Username}}</span>
+              {{else if eq .Role "professor"}}
+              <span class="sa-role-chip sa-role-chip--professor"><i class="fas fa-chalkboard"></i> 教师 · {{.User.Username}}</span>
+              {{else}}
+              <span class="sa-role-chip">{{.User.Username}}</span>
+              {{end}}
+              <a class="btn btn-outline-secondary btn-sm px-2 text-nowrap" href="/change-password/" title="修改登录密码">
+                <i class="fas fa-key me-1"></i>改密
+              </a>
+              <a class="btn btn-outline-primary btn-sm px-3 text-nowrap" href="/logout/">退出</a>
+            {{else}}
+              <a class="btn btn-primary btn-sm px-3 text-nowrap" href="/login/">登录系统</a>
+            {{end}}
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container sa-shell sa-main">
+      {{if .Messages}}
+      <div class="mb-3">
+        {{range .Messages}}
+        <div class="alert alert-{{.Tag}} sa-alert alert-dismissible fade show" role="alert">
+          <div class="d-flex align-items-center gap-2">
+            <i class="fas {{if eq .Tag "success"}}fa-check-circle text-success{{else if eq .Tag "danger"}}fa-exclamation-circle text-danger{{else if eq .Tag "warning"}}fa-exclamation-triangle text-warning{{else}}fa-info-circle text-primary{{end}}"></i>
+            <span>{{.Text}}</span>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {{end}}
+      </div>
+      {{end}}
+
+      {{block "content" .}}{{end}}
+    </main>
+
+    <footer class="sa-footer">
+      <div class="container sa-shell d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>{{.AppName}} · 按班定档签到计费工作台</span>
+        <span class="sa-num">Go v2.0 单文件版 · 本地离线 &amp; 云端统一</span>
+      </div>
+    </footer>
+
+    <div class="modal fade" id="saConfirmModal" tabindex="-1" aria-labelledby="saConfirmTitle" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+          <div class="modal-header border-bottom" style="background: var(--sa-surface-soft);">
+            <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="saConfirmTitle">
+              <i class="fas fa-exclamation-triangle text-danger"></i>
+              <span id="saConfirmTitleText">确认操作</span>
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+          </div>
+          <div class="modal-body py-4">
+            <p class="mb-0" id="saConfirmBody" style="color: var(--sa-ink); line-height: 1.65;"></p>
+          </div>
+          <div class="modal-footer border-top" style="background: var(--sa-surface-soft);">
+            <button type="button" class="btn btn-outline-secondary px-3" data-bs-dismiss="modal">取消</button>
+            <button type="button" class="btn btn-danger px-4" id="saConfirmOkBtn">确认执行</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/static/js/jquery.min.js"></script>
+    <script src="/static/js/bootstrap.bundle.min.js"></script>
+    <script>
+      document.addEventListener('DOMContentLoaded', function () {
+        const modalEl = document.getElementById('saConfirmModal');
+        if (!modalEl || typeof bootstrap === 'undefined') return;
+        const modal = new bootstrap.Modal(modalEl);
+        const titleEl = document.getElementById('saConfirmTitleText');
+        const bodyEl = document.getElementById('saConfirmBody');
+        const okBtn = document.getElementById('saConfirmOkBtn');
+        let pendingForm = null;
+
+        document.addEventListener('submit', function (ev) {
+          const form = ev.target;
+          if (!form || !form.dataset) return;
+          if (form.dataset.confirmed === '1') {
+            delete form.dataset.confirmed;
+            return;
+          }
+          let msg = form.dataset.confirm || '';
+          let title = form.dataset.confirmTitle || '危险操作二次确认';
+          let btnLabel = form.dataset.confirmBtn || '确认执行';
+
+          if (!msg && form.dataset.confirmIfChecked) {
+            const chk = form.querySelector(form.dataset.confirmIfChecked);
+            if (chk && chk.checked) {
+              msg = form.dataset.confirmConditionalMsg || '确定执行此操作？';
+            }
+          }
+          if (!msg) return;
+
+          ev.preventDefault();
+          pendingForm = form;
+          titleEl.textContent = title;
+          bodyEl.textContent = msg;
+          okBtn.textContent = btnLabel;
+          modal.show();
+        });
+
+        okBtn.addEventListener('click', function () {
+          if (!pendingForm) return;
+          const form = pendingForm;
+          pendingForm = null;
+          form.dataset.confirmed = '1';
+          modal.hide();
+          form.requestSubmit ? form.requestSubmit() : form.submit();
+        });
+      });
+    </script>
+    {{block "extra_js" .}}{{end}}
+  </body>
+</html>

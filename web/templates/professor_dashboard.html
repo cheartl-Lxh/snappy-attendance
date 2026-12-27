@@ -1,0 +1,794 @@
+{{define "title"}}教师工作台 - {{.AppName}}{{end}}
+
+{{define "content"}}
+<div class="sa-page-header">
+  <div>
+    <h1 class="sa-page-title">教师工作台</h1>
+    <p class="sa-page-subtitle">欢迎，{{if .ProfName}}{{.ProfName}}{{else}}{{.User.Username}}{{end}} · 点击课程标签即可切换班级并录入签到</p>
+  </div>
+  {{if .SelectedCourse}}
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    {{range .CourseRateRules}}
+    <span class="sa-badge sa-badge-indigo px-2 py-1 sa-num">
+      {{.MinStudents}}{{if ne .MinStudents .MaxStudents}}-{{.MaxStudents}}{{end}}人: ¥{{yuan0 .PriceCents}}/人
+    </span>
+    {{else}}
+    <span class="sa-badge sa-badge-amber px-3 py-1">暂未配置单价档位</span>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+
+<div class="sa-card sa-card-body mb-4">
+  <div class="sa-course-pills">
+    <a href="/professor/" class="sa-course-pill {{if not .SelectedCourse}}active{{end}}">
+      <i class="fas fa-th-list"></i>{{if .IsAdmin}}全部课程总览{{else}}我的课程总览{{end}}
+    </a>
+    {{$sel := .SelectedCourse}}
+    {{range .Classes}}
+    <a href="?course_id={{.ID}}" class="sa-course-pill {{if and $sel (eq $sel.ID .ID)}}active{{end}}">
+      {{.CourseName}}
+    </a>
+    {{end}}
+  </div>
+
+  {{if .SelectedCourse}}
+  <form method="get" class="row g-2 align-items-end mt-3 pt-3 border-top">
+    <input type="hidden" id="selected_class" name="course_id" value="{{.SelectedCourse.ID}}" />
+    <input type="hidden" name="student_id" id="student_id" value="{{if .SelectedStudentID}}{{.SelectedStudentID}}{{end}}" />
+    <div class="col-md-4 position-relative">
+      <label class="form-label mb-1">按学生姓名 / 学号查明细</label>
+      <input type="text" autocomplete="off" class="form-control form-control-sm" id="student_filter" name="student_query" placeholder="输入姓名或学号搜索..." value="{{.StudentQuery}}" />
+      <div id="student_suggestions" class="list-group position-absolute shadow-sm" style="z-index:1000;display:none;max-height:240px;overflow:auto;width:100%;top:100%;"></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label mb-1">开始日期</label>
+      <input type="date" name="start_date" class="form-control form-control-sm" value="{{.StartDate}}" />
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label mb-1">结束日期</label>
+      <input type="date" name="end_date" class="form-control form-control-sm" value="{{.EndDate}}" />
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-outline-primary flex-fill">筛查</button>
+      {{if or .SelectedStudent .StartDate .EndDate}}
+      <a href="?course_id={{.SelectedCourse.ID}}" class="btn btn-sm btn-outline-secondary">清除</a>
+      {{end}}
+    </div>
+  </form>
+  {{end}}
+</div>
+
+{{if not .SelectedCourse}}
+<div class="sa-card">
+  <div class="sa-card-header">
+    <h5 class="sa-card-title"><i class="fas fa-calendar-check text-primary"></i>{{if .IsAdmin}}全部课程授课签到总表{{else}}我的授课签到总表{{end}}</h5>
+    <span class="sa-badge sa-badge-indigo sa-num">累计总费用 ¥{{yuan .AllSessionsTotalFee}}</span>
+  </div>
+  <div class="table-responsive sa-scroll-table">
+    <table class="table sa-table align-middle">
+      <thead>
+        <tr>
+          <th>课程名称</th><th>上课日期</th><th class="text-end">课次</th><th class="text-end">报名人数</th>
+          <th class="text-end">计费签到</th><th class="text-end">未到</th><th class="text-end">出勤率</th>
+          <th class="text-end">本节费用</th><th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .AllSessions}}
+        <tr>
+          <td><a href="?course_id={{.CourseID}}" class="fw-semibold text-decoration-none" style="color: var(--sa-indigo);">{{.CourseName}}</a></td>
+          <td class="sa-num">{{.SessionDate}}</td>
+          <td class="text-end sa-num">第 {{.SessionNumber}} 次</td>
+          <td class="text-end sa-num">{{.TotalStudents}}</td>
+          <td class="text-end sa-num"><span class="sa-badge sa-badge-sage">{{.AttendedCount}}</span></td>
+          <td class="text-end sa-num"><span class="sa-badge sa-badge-slate">{{.AbsentCount}}</span></td>
+          <td class="text-end sa-num">{{pct1 .AttendanceRate}}%</td>
+          <td class="text-end sa-num fw-semibold">¥{{yuan .FeeCents}}</td>
+          <td class="text-end"><a href="?course_id={{.CourseID}}" class="btn btn-sm btn-outline-primary">进入管理</a></td>
+        </tr>
+        {{else}}
+        <tr>
+          <td colspan="9">
+            <div class="sa-empty">
+              <div class="sa-empty-icon"><i class="fas fa-clipboard"></i></div>
+              <div class="fw-semibold mb-1">暂无课次记录</div>
+              <div class="small">请点击上方具体课程标签，粘贴名单创建第一节课。</div>
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{else}}
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="sa-card h-100">
+      <div class="sa-card-header">
+        <h5 class="sa-card-title"><i class="fas fa-paste text-success"></i>粘贴名单录入一节课</h5>
+        <span class="sa-badge sa-badge-sage sa-num" id="live_name_counter">已识别 0 个姓名</span>
+      </div>
+      <div class="sa-card-body">
+        <form method="post" id="bulk_attendance_form">
+          <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+          <input type="hidden" name="action" value="bulk_record_attendance" />
+          <input type="hidden" name="course_id" value="{{.SelectedCourse.ID}}" />
+          <input type="hidden" name="preview_confirmed" id="preview_confirmed" value="0" />
+
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label mb-0">学生名单（支持换行、空格、,、，、顿号「、」）</label>
+              <button type="button" id="btn_clear_names" class="btn btn-link btn-sm p-0 text-decoration-none text-muted">清空名单</button>
+            </div>
+            <textarea class="form-control" id="bulk_student_names" name="student_names" rows="5" placeholder="直接从微信/表格复制粘贴学生姓名，例如：&#10;詹美琪&#10;余亮辰&#10;黎想、卓唯" required></textarea>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-sm-5">
+              <label class="form-label">上课日期与签到时间</label>
+              <input type="datetime-local" class="form-control" id="bulk_attendance_time" name="attendance_time" value="{{.DefaultAttendanceStr}}" required />
+            </div>
+            <div class="col-sm-3">
+              <label class="form-label">默认状态</label>
+              <select class="form-select" name="status" required>
+                <option value="present">已签到</option>
+                <option value="late">迟到</option>
+                <option value="leave">请假(不计费)</option>
+                <option value="absent">缺席(不计费)</option>
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label">原班定档人数（可选）</label>
+              <input type="number" class="form-control sa-num" id="bulk_tier_count" name="tier_student_count" min="1" placeholder="留空按本节人数" title="请假人数过多时填写原班人数以保持原档位单价" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label">开始时间</label>
+              <input type="time" class="form-control" id="session_start_time" name="session_start_time" value="08:30" />
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label">结束时间</label>
+              <input type="time" class="form-control" id="session_end_time" name="session_end_time" value="10:30" />
+            </div>
+            <div class="col-12 col-sm-6 d-flex flex-column justify-content-end">
+              <label class="form-label">常规时段一键选用（默认 2 小时）</label>
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="sa-preset-btn" data-slot-start="08:30" data-slot-end="10:30">08:30-10:30</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="10:30" data-slot-end="12:30">10:30-12:30</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="14:30" data-slot-end="16:30">14:30-16:30</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="16:30" data-slot-end="18:30">16:30-18:30</button>
+                <button type="button" class="sa-preset-btn" data-slot-start="18:30" data-slot-end="20:30">18:30-20:30</button>
+                <button type="button" class="sa-preset-btn opacity-75" data-slot-start="20:30" data-slot-end="22:30">20:30-22:30(备选)</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="preview_panel" class="border rounded-3 p-3 mb-3" style="display:none; background: var(--sa-surface-soft);">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <strong>名单预览与核对（共 <span id="preview_count" class="sa-num">0</span> 人）</strong>
+              <small class="text-muted sa-num" id="preview_tier_hint"></small>
+            </div>
+            <div class="table-responsive" style="max-height:280px;overflow:auto;">
+              <table class="table table-sm sa-table bg-white mb-0">
+                <thead><tr><th>纳入</th><th>粘贴姓名</th><th>匹配结果 / 重名消歧</th><th>试听(免费)</th></tr></thead>
+                <tbody id="preview_tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="preview_error" class="alert alert-warning sa-alert small py-2 mb-3" style="display:none;"></div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="btn_preview_names" class="btn btn-outline-primary"><i class="fas fa-search me-1"></i>预览名单（防重名/标记试听）</button>
+            <button type="submit" id="btn_submit_bulk" class="btn btn-success px-4"><i class="fas fa-check-circle me-1"></i>确认录入并计费</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="sa-card h-100">
+      <div class="sa-card-header">
+        <h5 class="sa-card-title"><i class="fas fa-user-plus text-warning"></i>补录遗漏学生</h5>
+        <span class="sa-badge sa-badge-amber">沿用该节已定单价</span>
+      </div>
+      <div class="sa-card-body">
+        <form method="post" id="makeup_attendance_form">
+          <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+          <input type="hidden" name="action" value="makeup_record_attendance" />
+          <input type="hidden" name="makeup_preview_confirmed" id="makeup_preview_confirmed" value="0" />
+
+          <div class="mb-3">
+            <label class="form-label">选择已有课次</label>
+            <select class="form-select" name="session_id" required>
+              <option value="">{{if .SessionsForSelect}}-- 请选择课次 --{{else}}-- 暂无课次，请先在左侧录入第一节课 --{{end}}</option>
+              {{range .SessionsForSelect}}
+              <option value="{{.ID}}">{{.Date}} · 第 {{.SessionNumber}} 次课</option>
+              {{end}}
+            </select>
+            {{if not .SessionsForSelect}}
+            <div class="form-text text-muted">请先在左侧「粘贴名单录入一节课」创建课次后再补录。</div>
+            {{end}}
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">补录学生姓名</label>
+            <textarea class="form-control" id="makeup_student_names" name="makeup_student_names" rows="3" placeholder="支持换行、空格、逗号、顿号分隔" required></textarea>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-7">
+              <label class="form-label">补录时间</label>
+              <input type="datetime-local" class="form-control" name="makeup_attendance_time" value="{{.DefaultAttendanceStr}}" required />
+            </div>
+            <div class="col-5">
+              <label class="form-label">状态</label>
+              <select class="form-select" name="makeup_status" required>
+                <option value="present">已签到</option>
+                <option value="late">迟到</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="makeup_is_trial" value="1" id="makeup_is_trial" />
+            <label class="form-check-label small" for="makeup_is_trial">试听学生（免费，不计入报名档位）</label>
+          </div>
+
+          <div id="makeup_preview_panel" class="border rounded-3 p-2 mb-3" style="display:none; background: var(--sa-surface-soft);">
+            <div class="small fw-semibold mb-1">补录名单核对（<span id="makeup_preview_count" class="sa-num">0</span> 人）</div>
+            <div class="table-responsive" style="max-height:200px;overflow:auto;">
+              <table class="table table-sm sa-table bg-white mb-0">
+                <thead><tr><th>纳入</th><th>姓名</th><th>重名确认</th><th>试听</th></tr></thead>
+                <tbody id="makeup_preview_tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="makeup_preview_error" class="alert alert-warning sa-alert small py-2 mb-3" style="display:none;"></div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="btn_makeup_preview" class="btn btn-outline-secondary"><i class="fas fa-search me-1"></i>预览重名</button>
+            <button type="submit" class="btn btn-warning flex-fill"><i class="fas fa-plus-circle me-1"></i>补录并重算本节费用</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sa-card mt-4">
+  <div class="sa-card-header">
+    <h5 class="sa-card-title">
+      <i class="fas fa-address-book text-primary"></i>班级花名册
+      <span class="sa-badge sa-badge-slate sa-num">{{len .Enrollments}} 人</span>
+      <span class="small text-muted fw-normal">（插班/退班从下一节课起生效）</span>
+    </h5>
+    <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#rosterCollapse">展开 / 收起</button>
+  </div>
+  <div class="collapse" id="rosterCollapse">
+    <div class="sa-card-body">
+      <form method="post" class="row g-2 mb-3 pb-3 border-bottom">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+        <input type="hidden" name="action" value="add_student" />
+        <input type="hidden" name="course_id" value="{{.SelectedCourse.ID}}" />
+        <div class="col-md-4"><input type="text" name="student_name" class="form-control form-control-sm" placeholder="新增插班/试听学生姓名" required /></div>
+        <div class="col-md-3"><input type="text" name="phone" class="form-control form-control-sm" placeholder="手机号（可选，区分重名）" /></div>
+        <div class="col-md-3">
+          <select name="enrollment_type" class="form-select form-select-sm">
+            <option value="regular">正式报名（计入档位）</option>
+            <option value="trial">试听（免费，不计档位）</option>
+          </select>
+        </div>
+        <div class="col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100">加入花名册</button></div>
+      </form>
+
+      <div class="table-responsive sa-scroll-table">
+        <table class="table sa-table">
+          <thead><tr><th>学号</th><th>姓名</th><th>电话</th><th>类型</th><th>在班状态</th><th>操作</th></tr></thead>
+          <tbody>
+            {{$csrf := .CSRFToken}}
+            {{$cid := .SelectedCourse.ID}}
+            {{range .Enrollments}}
+            <tr>
+              <td class="sa-num">{{.StudentNo}}</td>
+              <td class="fw-semibold">{{.Name}}</td>
+              <td class="sa-num">{{if .Phone}}{{.Phone}}{{else}}-{{end}}</td>
+              <td>{{if eq .EnrollmentType "trial"}}<span class="sa-badge sa-badge-indigo">试听</span>{{else}}<span class="sa-badge sa-badge-sage">正式</span>{{end}}</td>
+              <td>{{if eq .Status "active"}}<span class="sa-badge sa-badge-sage">在读</span>{{else}}<span class="sa-badge sa-badge-slate">已退班</span>{{end}}</td>
+              <td class="text-nowrap">
+                {{if eq .EnrollmentType "trial"}}
+                <form method="post" style="display:inline;">
+                  <input type="hidden" name="csrfmiddlewaretoken" value="{{$csrf}}" />
+                  <input type="hidden" name="action" value="convert_trial_to_regular" />
+                  <input type="hidden" name="enrollment_id" value="{{.ID}}" />
+                  <input type="hidden" name="course_id" value="{{$cid}}" />
+                  <button type="submit" class="btn btn-sm btn-outline-primary">转正式</button>
+                </form>
+                {{end}}
+                <form method="post" style="display:inline;" {{if eq .Status "active"}}data-confirm="确定将「{{.Name}}」标记为退班吗？（历史已录入的课次费用不受影响，仅从下次课起生效）" data-confirm-title="确认退班" data-confirm-btn="确认退班"{{end}}>
+                  <input type="hidden" name="csrfmiddlewaretoken" value="{{$csrf}}" />
+                  <input type="hidden" name="action" value="toggle_enrollment_status" />
+                  <input type="hidden" name="enrollment_id" value="{{.ID}}" />
+                  <input type="hidden" name="course_id" value="{{$cid}}" />
+                  <button type="submit" class="btn btn-sm btn-outline-secondary">{{if eq .Status "active"}}退班{{else}}恢复在读{{end}}</button>
+                </form>
+              </td>
+            </tr>
+            {{else}}
+            <tr><td colspan="6" class="text-center text-muted py-3">暂无花名册记录</td></tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sa-card mt-4">
+  <div class="sa-card-header">
+    <h5 class="sa-card-title"><i class="fas fa-history text-primary"></i>{{.SelectedCourse.CourseName}} · 课次与计费明细</h5>
+    <div class="d-flex flex-wrap gap-2">
+      {{if .SessionsPage}}
+      <button type="button" id="btn_toggle_all_sessions" class="btn btn-sm btn-outline-secondary">展开全部名单</button>
+      {{end}}
+      <a href="/monthly-bills/?course_id={{.SelectedCourse.ID}}" class="btn btn-sm btn-outline-primary">月度账单</a>
+      <a href="/export-excel/?course_id={{.SelectedCourse.ID}}" class="btn btn-sm btn-success">导出课程报表</a>
+    </div>
+  </div>
+  <div class="sa-card-body">
+    {{$csrf := .CSRFToken}}
+    {{$cid := .SelectedCourse.ID}}
+    {{if .SessionsPage}}
+      {{range .SessionsPage}}
+      <div class="border rounded-3 p-3 mb-3" style="border-color: var(--sa-border) !important; background: #fff;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <strong class="sa-num" style="color: var(--sa-indigo);">
+              第 {{.SessionNumber}} 次课 · {{.Date}}
+              {{if and .StartTime .EndTime}}<span class="text-muted fw-normal">({{.StartTime}}-{{.EndTime}})</span>{{end}}
+            </strong>
+            {{if .HasFee}}
+            <span class="sa-badge sa-badge-slate sa-num">定档 {{.EnrolledCount}} 人</span>
+            <span class="sa-badge sa-badge-indigo sa-num">单价 ¥{{yuan .ApplicableRate}}/人</span>
+            <span class="sa-badge sa-badge-sage sa-num">计费 {{.AttendanceCount}} 人 · 合计 ¥{{yuan .CalculatedFee}}</span>
+            {{end}}
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary sa-session-toggle" data-bs-toggle="collapse" data-bs-target="#sess_students_{{.ID}}" aria-expanded="false">
+              <i class="fas fa-users me-1"></i>名单 ({{len .Records}}人)
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary btn-edit-session"
+              data-session-id="{{.ID}}" data-session-num="{{.SessionNumber}}" data-session-date="{{.Date}}"
+              data-start-time="{{.StartTime}}" data-end-time="{{.EndTime}}"
+              data-bs-toggle="modal" data-bs-target="#editSessionModal" title="修改上课日期或时间段">改期</button>
+            <form method="post" class="d-inline-flex align-items-center gap-1">
+              <input type="hidden" name="csrfmiddlewaretoken" value="{{$csrf}}" />
+              <input type="hidden" name="action" value="update_session_tier" />
+              <input type="hidden" name="session_id" value="{{.ID}}" />
+              <input type="hidden" name="course_id" value="{{$cid}}" />
+              <input type="number" name="tier_student_count" min="1" value="{{if gt .TierStudentCount 0}}{{.TierStudentCount}}{{end}}" placeholder="原班人数" class="form-control form-control-sm sa-num" style="width:92px;" title="请假多时可指定原班定档人数，留空按本节人数" />
+              <button type="submit" class="btn btn-sm btn-outline-secondary">重算</button>
+            </form>
+            <a href="/export-attendance/{{.ID}}/" class="btn btn-sm btn-outline-primary">导出本节</a>
+            <form method="post" style="display:inline;" data-confirm="确定删除「第 {{.SessionNumber}} 次课（{{.Date}}）」及其全部签到与计费记录吗？此操作不可撤销！" data-confirm-title="删除整节课次" data-confirm-btn="确认删除">
+              <input type="hidden" name="csrfmiddlewaretoken" value="{{$csrf}}" />
+              <input type="hidden" name="action" value="delete_session" />
+              <input type="hidden" name="session_id" value="{{.ID}}" />
+              <input type="hidden" name="course_id" value="{{$cid}}" />
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="删除整节课次">删课次</button>
+            </form>
+          </div>
+        </div>
+        <div class="collapse sa-session-students mt-3 pt-2 border-top" id="sess_students_{{.ID}}">
+          <div class="table-responsive sa-scroll-table">
+            <table class="table table-sm sa-table mb-0">
+              <thead><tr><th>学号</th><th>学生姓名</th><th>签到时间</th><th>状态（可快速切换）</th><th>试听</th><th class="text-end">应交费用</th><th class="text-end">操作</th></tr></thead>
+              <tbody>
+                {{range .Records}}
+                <tr>
+                  <td class="sa-num">{{.StudentNo}}</td>
+                  <td class="fw-semibold">{{.StuName}}</td>
+                  <td class="sa-num">{{shortTime .Timestamp}}</td>
+                  <td>
+                    <form method="post" style="display:inline;">
+                      <input type="hidden" name="csrfmiddlewaretoken" value="{{$csrf}}" />
+                      <input type="hidden" name="action" value="update_attendance_status" />
+                      <input type="hidden" name="record_id" value="{{.ID}}" />
+                      <input type="hidden" name="course_id" value="{{$cid}}" />
+                      <select name="status" class="form-select form-select-sm" style="width:auto;min-width:96px;" onchange="this.form.submit()">
+                        <option value="present" {{if eq .Status "present"}}selected{{end}}>已签到</option>
+                        <option value="late" {{if eq .Status "late"}}selected{{end}}>迟到</option>
+                        <option value="leave" {{if eq .Status "leave"}}selected{{end}}>请假</option>
+                        <option value="absent" {{if eq .Status "absent"}}selected{{end}}>缺席</option>
+                      </select>
+                    </form>
+                  </td>
+                  <td>{{if .IsTrial}}<span class="sa-badge sa-badge-slate">试听免费</span>{{else}}-{{end}}</td>
+                  <td class="text-end sa-num fw-semibold">¥{{yuan .FeeCents}}</td>
+                  <td class="text-end">
+                    <form method="post" style="display:inline;" data-confirm="确定删除学生「{{.StuName}}」的本节签到记录并重算本节费用吗？" data-confirm-title="删除签到记录" data-confirm-btn="确认删除">
+                      <input type="hidden" name="csrfmiddlewaretoken" value="{{$csrf}}" />
+                      <input type="hidden" name="action" value="delete_attendance" />
+                      <input type="hidden" name="record_id" value="{{.ID}}" />
+                      <input type="hidden" name="course_id" value="{{$cid}}" />
+                      <button type="submit" class="btn btn-sm btn-outline-danger" title="删除记录"><i class="fas fa-trash"></i></button>
+                    </form>
+                  </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="7" class="text-muted text-center">该课次暂无签到记录</td></tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      {{end}}
+
+      <nav aria-label="Session pagination">
+        <ul class="pagination pagination-sm mb-0">
+          {{if .HasPrev}}
+            <li class="page-item"><a class="page-link" href="?page={{sub .Page 1}}&course_id={{.SelectedCourse.ID}}{{if .SelectedStudent}}&student_id={{.SelectedStudent.ID}}{{end}}{{if .StartDate}}&start_date={{.StartDate}}{{end}}{{if .EndDate}}&end_date={{.EndDate}}{{end}}">上一页</a></li>
+          {{else}}
+            <li class="page-item disabled"><span class="page-link">上一页</span></li>
+          {{end}}
+          <li class="page-item disabled"><span class="page-link sa-num">第 {{.Page}} / {{.TotalPages}} 页</span></li>
+          {{if .HasNext}}
+            <li class="page-item"><a class="page-link" href="?page={{add .Page 1}}&course_id={{.SelectedCourse.ID}}{{if .SelectedStudent}}&student_id={{.SelectedStudent.ID}}{{end}}{{if .StartDate}}&start_date={{.StartDate}}{{end}}{{if .EndDate}}&end_date={{.EndDate}}{{end}}">下一页</a></li>
+          {{else}}
+            <li class="page-item disabled"><span class="page-link">下一页</span></li>
+          {{end}}
+        </ul>
+      </nav>
+    {{else}}
+      <div class="sa-empty">
+        <div class="sa-empty-icon"><i class="fas fa-calendar-plus"></i></div>
+        <div class="fw-semibold mb-1">本课程还没有课次记录</div>
+        <div class="small">在上方「粘贴名单录入一节课」输入名单即可创建第 1 次课。</div>
+      </div>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{if .SelectedStudent}}
+<div class="sa-card mt-4">
+  <div class="sa-card-header">
+    <h5 class="sa-card-title"><i class="fas fa-user-graduate text-primary"></i>{{.SelectedStudent.Name}} ({{.SelectedStudent.StudentNo}}) · 个人出勤与费用明细</h5>
+    <span class="sa-badge sa-badge-sage sa-num">筛选区间总计 ¥{{yuan .StudentTotalShare}}</span>
+  </div>
+  <div class="sa-card-body">
+    <div class="table-responsive sa-scroll-table">
+      <table class="table sa-table">
+        <thead><tr><th>日期</th><th>课次</th><th>状态</th><th>试听</th><th>本节总额</th><th>个人费用</th></tr></thead>
+        <tbody>
+          {{range .StudentDetails}}
+          <tr>
+            <td class="sa-num">{{.Date}}</td>
+            <td class="sa-num">第 {{.SessionNumber}} 次</td>
+            <td>{{.StatusLabel}}</td>
+            <td>{{if .IsTrial}}是{{else}}否{{end}}</td>
+            <td class="sa-num">¥{{yuan .SessionFeeCents}}</td>
+            <td class="sa-num fw-semibold">¥{{yuan .ShareCents}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <div class="text-end mt-3">
+      <form method="post" action="/export-student-fees/">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+        <input type="hidden" name="student_id" value="{{.SelectedStudent.ID}}" />
+        <input type="hidden" name="course_id" value="{{.SelectedCourse.ID}}" />
+        <input type="hidden" name="start_date" value="{{.StartDate}}" />
+        <input type="hidden" name="end_date" value="{{.EndDate}}" />
+        <button class="btn btn-success"><i class="fas fa-file-excel me-1"></i>导出该学生明细</button>
+      </form>
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{if eq (len .Classes) 0}}
+<div class="alert alert-info sa-alert mt-3">您还没有被分配任何授课课程，请联系管理员分配课程权限。</div>
+{{end}}
+
+{{if .SelectedCourse}}
+<div class="modal fade" id="editSessionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: var(--sa-radius);">
+      <form method="post">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+        <input type="hidden" name="action" value="update_session_info" />
+        <input type="hidden" name="course_id" value="{{.SelectedCourse.ID}}" />
+        <input type="hidden" name="session_id" id="edit_sess_id" />
+        <div class="modal-header border-bottom-0 pb-1">
+          <h5 class="modal-title fw-bold"><i class="fas fa-calendar-edit text-primary me-2"></i>修改第 <span id="edit_sess_num"></span> 次课日期与时段</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body pt-2 row g-3">
+          <div class="col-12">
+            <label class="form-label">上课日期</label>
+            <input type="date" name="session_date" id="edit_sess_date" class="form-control" required />
+          </div>
+          <div class="col-6">
+            <label class="form-label">开始时间（可选）</label>
+            <input type="time" name="start_time" id="edit_sess_start" class="form-control" />
+          </div>
+          <div class="col-6">
+            <label class="form-label">结束时间（可选）</label>
+            <input type="time" name="end_time" id="edit_sess_end" class="form-control" />
+          </div>
+        </div>
+        <div class="modal-footer border-top-0 pt-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary btn-sm px-3">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "extra_js"}}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const input = document.getElementById('student_filter');
+  const sugg = document.getElementById('student_suggestions');
+  const hiddenId = document.getElementById('student_id');
+  if (input && sugg) {
+    let timer = null;
+    const clearSugg = () => { sugg.innerHTML = ''; sugg.style.display = 'none'; };
+    const fetchSugg = (q) => {
+      if (!q) { clearSugg(); return; }
+      const courseId = document.getElementById('selected_class')?.value || '';
+      const url = new URL(window.location.origin + '/professor/student-search/');
+      url.searchParams.set('q', q);
+      if (courseId) url.searchParams.set('course_id', courseId);
+      fetch(url.toString(), { credentials: 'same-origin' })
+        .then(r => r.ok ? r.json() : { results: [] })
+        .then(data => {
+          sugg.innerHTML = '';
+          const items = data.results || [];
+          if (!items.length) { clearSugg(); return; }
+          items.forEach(it => {
+            const a = document.createElement('a');
+            a.className = 'list-group-item list-group-item-action small';
+            a.href = '#';
+            a.textContent = it.student_no ? `${it.name} (${it.student_no})` : it.name;
+            a.addEventListener('click', ev => {
+              ev.preventDefault();
+              input.value = it.name;
+              if (hiddenId) hiddenId.value = it.id;
+              clearSugg();
+              input.form?.submit();
+            });
+            sugg.appendChild(a);
+          });
+          sugg.style.display = 'block';
+        }).catch(clearSugg);
+    };
+    input.addEventListener('input', function() {
+      if (hiddenId) hiddenId.value = '';
+      clearTimeout(timer);
+      timer = setTimeout(() => fetchSugg(this.value.trim()), 250);
+    });
+    document.addEventListener('click', ev => { if (!sugg.contains(ev.target) && ev.target !== input) clearSugg(); });
+  }
+
+  const namesTextarea = document.getElementById('bulk_student_names');
+  const liveCounter = document.getElementById('live_name_counter');
+  const previewConfirmed = document.getElementById('preview_confirmed');
+  function updateLiveCount() {
+    if (!namesTextarea || !liveCounter) return;
+    const raw = namesTextarea.value.trim();
+    if (!raw) { liveCounter.textContent = '已识别 0 个姓名'; return; }
+    const unique = new Set(raw.split(/[，,、;；\s\n\r\t]+/).map(s => s.trim()).filter(Boolean));
+    liveCounter.textContent = `已识别 ${unique.size} 个姓名`;
+  }
+  if (namesTextarea) {
+    namesTextarea.addEventListener('input', () => {
+      if (previewConfirmed) previewConfirmed.value = '0';
+      updateLiveCount();
+    });
+    document.getElementById('btn_clear_names')?.addEventListener('click', () => {
+      namesTextarea.value = '';
+      if (previewConfirmed) previewConfirmed.value = '0';
+      document.getElementById('preview_panel').style.display = 'none';
+      updateLiveCount();
+    });
+  }
+
+  const attTimeInput = document.getElementById('bulk_attendance_time');
+  const startInput = document.getElementById('session_start_time');
+  const endInput = document.getElementById('session_end_time');
+  const tierInput = document.getElementById('bulk_tier_count');
+  function addTwoHours(hhmm) {
+    if (!hhmm || !hhmm.includes(':')) return '';
+    const [h, m] = hhmm.split(':').map(Number);
+    const totalMins = (h * 60 + m + 120) % (24 * 60);
+    return `${String(Math.floor(totalMins / 60)).padStart(2, '0')}:${String(totalMins % 60).padStart(2, '0')}`;
+  }
+  if (attTimeInput && startInput && endInput) {
+    attTimeInput.addEventListener('change', function() {
+      if (!this.value || !this.value.includes('T')) return;
+      const timePart = this.value.split('T')[1].slice(0, 5);
+      startInput.value = timePart;
+      endInput.value = addTwoHours(timePart);
+    });
+    startInput.addEventListener('change', function() {
+      if (!this.value) return;
+      endInput.value = addTwoHours(this.value);
+      if (attTimeInput.value && attTimeInput.value.includes('T')) {
+        attTimeInput.value = `${attTimeInput.value.split('T')[0]}T${this.value}`;
+      }
+    });
+  }
+  document.querySelectorAll('.sa-preset-btn[data-slot-start]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const s = btn.dataset.slotStart, e = btn.dataset.slotEnd;
+      if (startInput) startInput.value = s;
+      if (endInput) endInput.value = e;
+      if (attTimeInput && attTimeInput.value && attTimeInput.value.includes('T')) {
+        attTimeInput.value = `${attTimeInput.value.split('T')[0]}T${s}`;
+      }
+    });
+  });
+
+  const bulkForm = document.getElementById('bulk_attendance_form');
+  const bulkSubmitBtn = document.getElementById('btn_submit_bulk');
+  if (bulkForm && bulkSubmitBtn) {
+    bulkForm.addEventListener('submit', function() {
+      bulkSubmitBtn.disabled = true;
+      bulkSubmitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>正在录入...';
+    });
+  }
+
+  function setupNamePreview(cfg) {
+    const btn = document.getElementById(cfg.btnId);
+    const textarea = document.getElementById(cfg.textareaId);
+    const panel = document.getElementById(cfg.panelId);
+    const tbody = document.getElementById(cfg.tbodyId);
+    const countEl = document.getElementById(cfg.countId);
+    const hintEl = cfg.hintId ? document.getElementById(cfg.hintId) : null;
+    const errEl = document.getElementById(cfg.errId);
+    const confirmedInput = document.getElementById(cfg.confirmedId);
+    if (!btn || !textarea) return;
+
+    const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
+    const clearErr = () => { if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; } };
+    textarea.addEventListener('input', () => { if (confirmedInput) confirmedInput.value = '0'; });
+
+    btn.addEventListener('click', () => {
+      clearErr();
+      const text = textarea.value.trim();
+      if (!text) { showErr('请先在上方粘贴学生姓名'); return; }
+      const csrf = document.querySelector(`#${cfg.formId} input[name="csrfmiddlewaretoken"]`).value;
+      const body = new URLSearchParams({
+        course_id: '{{if .SelectedCourse}}{{.SelectedCourse.ID}}{{end}}',
+        student_names: text,
+        tier_student_count: cfg.tierInput ? cfg.tierInput.value : '',
+        attendance_time: cfg.attTimeInput ? cfg.attTimeInput.value : ''
+      });
+      fetch('/professor/attendance-preview/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        credentials: 'same-origin'
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.error) { showErr(data.error); return; }
+        tbody.innerHTML = '';
+        countEl.textContent = data.count;
+        if (hintEl) hintEl.textContent = `本节定档 ${data.enrolled_count} 人 · 适用单价 ¥${Number(data.current_unit_price).toFixed(2)}/人/节`;
+        (data.items || []).forEach(item => {
+          const tr = document.createElement('tr');
+          const tdInc = document.createElement('td');
+          tdInc.className = 'text-center';
+          const chkInc = document.createElement('input');
+          chkInc.type = 'checkbox'; chkInc.className = 'form-check-input';
+          chkInc.name = `include_${item.index}`; chkInc.value = '1'; chkInc.checked = true;
+          tdInc.appendChild(chkInc);
+
+          const tdName = document.createElement('td');
+          tdName.className = 'fw-semibold';
+          tdName.textContent = item.name;
+
+          const tdMatch = document.createElement('td');
+          if (item.match_state === 'new') {
+            const hid = document.createElement('input');
+            hid.type = 'hidden'; hid.name = `resolved_id_${item.index}`; hid.value = 'new';
+            const badge = document.createElement('span');
+            badge.className = 'sa-badge sa-badge-sage';
+            badge.textContent = '新学生（自动建档并入班）';
+            tdMatch.appendChild(hid); tdMatch.appendChild(badge);
+          } else {
+            if (item.match_state === 'ambiguous') {
+              const warnDiv = document.createElement('div');
+              warnDiv.className = 'small fw-semibold mb-1';
+              warnDiv.style.color = 'var(--sa-amber)';
+              warnDiv.textContent = '⚠ 重名提醒，请确认具体学生：';
+              tdMatch.appendChild(warnDiv);
+            }
+            const sel = document.createElement('select');
+            sel.name = `resolved_id_${item.index}`;
+            sel.className = 'form-select form-select-sm';
+            (item.candidates || []).forEach(c => {
+              const opt = document.createElement('option');
+              opt.value = c.id;
+              if (String(c.id) === String(item.default_resolved)) opt.selected = true;
+              const tag = c.in_course ? '本班学生' : `跨班(${(c.courses || []).join(',') || '未分班'})`;
+              const phoneTxt = c.phone ? ` · ${c.phone}` : '';
+              opt.textContent = `${c.student_no} ${item.name} [${tag}${phoneTxt}]`;
+              sel.appendChild(opt);
+            });
+            const newOpt = document.createElement('option');
+            newOpt.value = 'new'; newOpt.textContent = '+ 新建同名学生';
+            sel.appendChild(newOpt);
+            tdMatch.appendChild(sel);
+          }
+
+          const tdTrial = document.createElement('td');
+          tdTrial.className = 'text-center';
+          const chkTrial = document.createElement('input');
+          chkTrial.type = 'checkbox'; chkTrial.className = 'form-check-input';
+          chkTrial.name = `is_trial_${item.index}`; chkTrial.value = '1'; chkTrial.checked = !!item.default_trial;
+          tdTrial.appendChild(chkTrial);
+
+          tr.appendChild(tdInc); tr.appendChild(tdName); tr.appendChild(tdMatch); tr.appendChild(tdTrial);
+          tbody.appendChild(tr);
+        });
+        if (confirmedInput) confirmedInput.value = '1';
+        panel.style.display = 'block';
+      })
+      .catch(() => showErr('预览解析失败，请稍后重试'));
+    });
+  }
+
+  setupNamePreview({
+    btnId: 'btn_preview_names', formId: 'bulk_attendance_form', textareaId: 'bulk_student_names',
+    panelId: 'preview_panel', tbodyId: 'preview_tbody', countId: 'preview_count',
+    hintId: 'preview_tier_hint', errId: 'preview_error', confirmedId: 'preview_confirmed',
+    tierInput: tierInput, attTimeInput: attTimeInput
+  });
+  setupNamePreview({
+    btnId: 'btn_makeup_preview', formId: 'makeup_attendance_form', textareaId: 'makeup_student_names',
+    panelId: 'makeup_preview_panel', tbodyId: 'makeup_preview_tbody', countId: 'makeup_preview_count',
+    hintId: null, errId: 'makeup_preview_error', confirmedId: 'makeup_preview_confirmed',
+    tierInput: null, attTimeInput: null
+  });
+
+  const editStartEl = document.getElementById('edit_sess_start');
+  const editEndEl = document.getElementById('edit_sess_end');
+  document.querySelectorAll('.btn-edit-session').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('edit_sess_id').value = btn.dataset.sessionId;
+      document.getElementById('edit_sess_num').textContent = btn.dataset.sessionNum;
+      document.getElementById('edit_sess_date').value = btn.dataset.sessionDate;
+      if (editStartEl) editStartEl.value = btn.dataset.startTime || '';
+      if (editEndEl) editEndEl.value = btn.dataset.endTime || '';
+    });
+  });
+  if (editStartEl && editEndEl) {
+    editStartEl.addEventListener('change', () => { if (editStartEl.value) editEndEl.value = addTwoHours(editStartEl.value); });
+  }
+
+  const toggleAllBtn = document.getElementById('btn_toggle_all_sessions');
+  if (toggleAllBtn) {
+    let allExpanded = false;
+    toggleAllBtn.addEventListener('click', () => {
+      allExpanded = !allExpanded;
+      document.querySelectorAll('.sa-session-students').forEach(el => {
+        const inst = bootstrap.Collapse.getOrCreateInstance(el, { toggle: false });
+        if (allExpanded) inst.show(); else inst.hide();
+      });
+      toggleAllBtn.textContent = allExpanded ? '收起全部名单' : '展开全部名单';
+    });
+  }
+});
+</script>
+{{end}}

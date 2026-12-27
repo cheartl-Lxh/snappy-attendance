@@ -1,0 +1,43 @@
+{{define "title"}}系统状态 - {{.AppName}}{{end}}
+
+{{define "content"}}
+<div class="sa-page-header">
+  <div>
+    <h1 class="sa-page-title">系统运行状态</h1>
+    <p class="sa-page-subtitle">当前运行模式、数据库引擎与核心模块健康检查</p>
+  </div>
+  <div class="d-flex gap-2">
+    {{if .IsSQLite}}
+    <a href="/system-status/backup-db/" class="btn btn-success btn-sm"><i class="fas fa-download me-1"></i>下载数据库备份 (.sqlite3)</a>
+    {{end}}
+    <a href="/admin-dashboard/" class="btn btn-outline-primary btn-sm">返回运营总览</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="sa-card h-100">
+      <div class="sa-card-header"><h5 class="sa-card-title"><i class="fas fa-server text-primary"></i>运行环境信息</h5></div>
+      <div class="table-responsive">
+        <table class="table sa-table">
+          {{range .StatusInfo}}
+          <tr><td class="fw-semibold">{{.K}}</td><td class="sa-num">{{.V}}</td></tr>
+          {{end}}
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="sa-card h-100">
+      <div class="sa-card-header"><h5 class="sa-card-title"><i class="fas fa-cubes text-success"></i>核心模块状态</h5></div>
+      <div class="table-responsive">
+        <table class="table sa-table">
+          {{range .ModelStatus}}
+          <tr><td class="fw-semibold">{{.K}}</td><td><span class="sa-badge sa-badge-sage">{{.V}}</span></td></tr>
+          {{end}}
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{{end}}

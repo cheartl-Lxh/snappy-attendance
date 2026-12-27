@@ -1,0 +1,110 @@
+{{define "title"}}登录 - {{.AppName}}{{end}}
+
+{{define "content"}}
+<div class="sa-login-wrap">
+  <div class="row justify-content-center w-100 m-0">
+    <div class="col-lg-9 col-xl-8">
+      <div class="sa-login-card row g-0">
+        <div class="col-md-5 sa-login-aside d-none d-md-flex">
+          <div>
+            <div class="d-flex align-items-center gap-2 mb-4">
+              <img src="/static/images/班徽透明底.png" alt="Logo" style="width:40px;height:40px;object-fit:contain;background:#fff;border-radius:10px;padding:4px;" />
+              <span class="fw-bold fs-5">{{.AppName}}</span>
+            </div>
+            <h4 class="fw-bold mb-3" style="line-height: 1.4;">让每节课的签到与算账<br/>省时又透明</h4>
+            <div class="d-grid gap-3 mt-4">
+              <div class="sa-login-aside-item">
+                <i class="fas fa-check-circle mt-1"></i>
+                <span>复制微信群/Excel 名单直接粘贴预览，1 分钟完成一节课录入</span>
+              </div>
+              <div class="sa-login-aside-item">
+                <i class="fas fa-check-circle mt-1"></i>
+                <span>一节课独立按定档人数计价，请假不涨他人单价，补录与试听清晰可追溯</span>
+              </div>
+              <div class="sa-login-aside-item">
+                <i class="fas fa-check-circle mt-1"></i>
+                <span>机构内部账号隔离，教师仅管理本人课程</span>
+              </div>
+            </div>
+          </div>
+          <div class="small" style="color: rgba(255,255,255,0.65);">
+            机构内部专用 · 如需账号请联系管理员开通
+          </div>
+        </div>
+
+        <div class="col-md-7 p-4 p-lg-5 bg-white">
+          <div class="mb-4">
+            <h3 class="fw-bold mb-1" style="color: var(--sa-ink);">账号登录</h3>
+            <p class="small mb-0" style="color: var(--sa-ink-muted);">请输入管理员分配的账号与密码</p>
+          </div>
+
+          <form action="/userauth/" method="post" class="signin-form">
+            <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+            <input type="hidden" name="next" value="{{.Next}}" />
+            <div class="mb-3">
+              <label for="username" class="form-label">账号</label>
+              <input type="text" name="username" id="username" value="{{.Username}}" placeholder="请输入用户名" required autofocus class="form-control form-control-lg" />
+            </div>
+
+            <div class="mb-3">
+              <label for="password" class="form-label">密码</label>
+              <div class="input-group">
+                <input type="password" name="password" id="password" placeholder="请输入密码" required class="form-control form-control-lg" />
+                <button type="button" class="btn btn-outline-secondary" id="toggle_pwd" title="显示/隐藏密码">
+                  <i class="fas fa-eye"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label for="captcha" class="form-label">验证码</label>
+              <div class="input-group">
+                <input type="text" name="captcha" id="captcha" placeholder="请输入右侧字符" required class="form-control form-control-lg" autocomplete="off" />
+                <a href="#" onclick="refreshCaptcha(event)" class="border rounded-end d-flex align-items-center px-1 bg-light" title="点击刷新验证码">
+                  <img src="{{.CaptchaURL}}" alt="验证码" id="id_captcha" style="cursor:pointer;height:40px;width:110px;object-fit:cover;" />
+                </a>
+              </div>
+              <div class="form-text">看不清？点击右侧图片即可刷新</div>
+            </div>
+
+            <input value="{{.CaptchaKey}}" name="hashkey" type="hidden" id="id_captcha_0" />
+
+            {{if .ErrorMsg}}
+            <div class="alert alert-danger sa-alert mb-3" role="alert">
+              <i class="fas fa-exclamation-circle text-danger me-2"></i>{{.ErrorMsg}}
+            </div>
+            {{end}}
+
+            <button type="submit" class="btn btn-primary btn-lg w-100 mt-2">
+              <i class="fas fa-sign-in-alt me-2"></i>登录系统
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "extra_js"}}
+<script>
+  function refreshCaptcha(event) {
+    event.preventDefault();
+    $.getJSON("/refresh_captcha/", function (result) {
+      $("#id_captcha").attr("src", result["image_url"]);
+      $("#id_captcha_0").val(result["hashkey"]);
+    });
+  }
+  document.getElementById('toggle_pwd')?.addEventListener('click', function() {
+    const pwd = document.getElementById('password');
+    const icon = this.querySelector('i');
+    if (pwd.type === 'password') {
+      pwd.type = 'text';
+      icon.classList.replace('fa-eye', 'fa-eye-slash');
+    } else {
+      pwd.type = 'password';
+      icon.classList.replace('fa-eye-slash', 'fa-eye');
+    }
+  });
+</script>
+{{end}}

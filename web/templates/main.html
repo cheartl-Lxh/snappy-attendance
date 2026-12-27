@@ -1,0 +1,129 @@
+{{define "title"}}概览 - {{.AppName}}{{end}}
+
+{{define "content"}}
+<div class="sa-card p-4 p-md-5 mb-4" style="background: linear-gradient(135deg, #ffffff 0%, #faf8f2 100%);">
+  <div class="row align-items-center g-4">
+    <div class="col-lg-8">
+      <span class="sa-badge sa-badge-indigo mb-3">一节课独立定档 · 自动计费</span>
+      <h1 class="fw-bold mb-3" style="font-size: 2rem; letter-spacing: -0.02em; color: var(--sa-ink);">
+        {{if .IsAuthenticated}}
+          欢迎回来，{{if .ProfName}}{{.ProfName}}{{else}}{{.User.Username}}{{end}}
+        {{else}}
+          清晰、精准的教务签到与月结计费工作台
+        {{end}}
+      </h1>
+      <p class="mb-4" style="color: var(--sa-ink-muted); max-width: 620px; line-height: 1.7;">
+        粘贴名单即刻完成课次签到、自动识别重名与新学生、按每节课独立档位锁定单价，并一键生成学生月度账单与 Excel 明细表。
+      </p>
+
+      {{if .IsAuthenticated}}
+        <div class="d-flex flex-wrap gap-2">
+          {{if eq .Role "admin"}}
+            <a href="/admin-dashboard/" class="btn btn-primary px-4 py-2"><i class="fas fa-chart-line me-2"></i>进入运营总览</a>
+            <a href="/users/" class="btn btn-outline-primary px-3 py-2"><i class="fas fa-users-cog me-1"></i>账号与课程</a>
+            <a href="/rate-rules/" class="btn btn-outline-primary px-3 py-2"><i class="fas fa-tags me-1"></i>单价规则</a>
+          {{else if eq .Role "professor"}}
+            <a href="/professor/" class="btn btn-success px-4 py-2"><i class="fas fa-paste me-2"></i>开始粘贴名单录入</a>
+            <a href="/monthly-bills/" class="btn btn-outline-primary px-3 py-2"><i class="fas fa-file-invoice-dollar me-1"></i>查看月度账单</a>
+          {{else}}
+            <span class="sa-badge sa-badge-amber">当前账号尚未绑定授课课程，请联系管理员分配权限</span>
+          {{end}}
+        </div>
+      {{else}}
+        <a class="btn btn-primary btn-lg px-4" href="/login/?next=/"><i class="fas fa-sign-in-alt me-2"></i>登录工作台</a>
+      {{end}}
+    </div>
+
+    <div class="col-lg-4">
+      <div class="p-3 rounded-3 border" style="background: var(--sa-surface-soft); border-color: var(--sa-border) !important;">
+        <div class="small fw-semibold text-uppercase mb-2" style="color: var(--sa-ink-subtle); letter-spacing: 0.05em;">计费核心口径</div>
+        <ul class="list-unstyled mb-0 small d-grid gap-2" style="color: var(--sa-ink-muted);">
+          <li><i class="fas fa-check-circle text-success me-2"></i>一节课独立定档，请假不涨他人单价</li>
+          <li><i class="fas fa-check-circle text-success me-2"></i>仅签到/迟到计费，缺席与试听记 0 元</li>
+          <li><i class="fas fa-check-circle text-success me-2"></i>补录沿用当节单价，插班/退班下节生效</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{if .IsAuthenticated}}
+<div class="row g-3">
+  {{if eq .Role "admin"}}
+  <div class="col-md-4">
+    <a href="/users/" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div><div class="sa-kpi-label">账号与课程</div><div class="fw-semibold" style="color: var(--sa-ink);">开通教师账号、分配授课班级</div></div>
+        <div class="sa-kpi-icon sa-kpi-icon--indigo"><i class="fas fa-users-cog"></i></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="/rate-rules/" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div><div class="sa-kpi-label">档位单价配置</div><div class="fw-semibold" style="color: var(--sa-ink);">设置人数区间与生效日期</div></div>
+        <div class="sa-kpi-icon sa-kpi-icon--amber"><i class="fas fa-tags"></i></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="/monthly-bills/" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div><div class="sa-kpi-label">月结对账导出</div><div class="fw-semibold" style="color: var(--sa-ink);">按月核对学生账单与 Excel</div></div>
+        <div class="sa-kpi-icon sa-kpi-icon--sage"><i class="fas fa-file-excel"></i></div>
+      </div>
+    </a>
+  </div>
+  {{else if eq .Role "professor"}}
+  <div class="col-md-4">
+    <a href="/professor/" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div><div class="sa-kpi-label">快速录课</div><div class="fw-semibold" style="color: var(--sa-ink);">粘贴名单预览、重名消歧与补录</div></div>
+        <div class="sa-kpi-icon sa-kpi-icon--sage"><i class="fas fa-paste"></i></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="/monthly-bills/" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div><div class="sa-kpi-label">月度账单</div><div class="fw-semibold" style="color: var(--sa-ink);">查看本月应交汇总并导出 Excel</div></div>
+        <div class="sa-kpi-icon sa-kpi-icon--indigo"><i class="fas fa-file-invoice-dollar"></i></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4">
+    <a href="/student-fee-summary/" class="text-decoration-none">
+      <div class="sa-kpi h-100">
+        <div><div class="sa-kpi-label">学生个人明细</div><div class="fw-semibold" style="color: var(--sa-ink);">按学生与日期区间查询明细</div></div>
+        <div class="sa-kpi-icon sa-kpi-icon--amber"><i class="fas fa-user-graduate"></i></div>
+      </div>
+    </a>
+  </div>
+  {{end}}
+</div>
+{{else}}
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="sa-card sa-card-body h-100">
+      <div class="sa-kpi-icon sa-kpi-icon--indigo mb-3"><i class="fas fa-paste"></i></div>
+      <h5 class="fw-semibold fs-6">1. 粘贴名单即可建课</h5>
+      <p class="small mb-0" style="color: var(--sa-ink-muted);">支持空格、换行、中英文逗号、顿号混合粘贴，自动识别新学生与同名冲突。</p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="sa-card sa-card-body h-100">
+      <div class="sa-kpi-icon sa-kpi-icon--amber mb-3"><i class="fas fa-layer-group"></i></div>
+      <h5 class="fw-semibold fs-6">2. 每节课独立定档计费</h5>
+      <p class="small mb-0" style="color: var(--sa-ink-muted);">按当节人数或原班定档人数锁定单价，个别学生请假或试听不改变他人费用。</p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="sa-card sa-card-body h-100">
+      <div class="sa-kpi-icon sa-kpi-icon--sage mb-3"><i class="fas fa-file-excel"></i></div>
+      <h5 class="fw-semibold fs-6">3. 一键月结与导出</h5>
+      <p class="small mb-0" style="color: var(--sa-ink-muted);">按月自动汇总每位学生出勤次数与应交金额，支持直接导出规范化 Excel。</p>
+    </div>
+  </div>
+</div>
+{{end}}
+{{end}}

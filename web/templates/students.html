@@ -1,0 +1,183 @@
+{{define "title"}}学生档案与报名管理 - {{.AppName}}{{end}}
+
+{{define "content"}}
+<div class="sa-page-header">
+  <div>
+    <h1 class="sa-page-title">学生档案与报名管理</h1>
+    <p class="sa-page-subtitle">管理员专用：搜索与维护学生基础信息、在读状态及课程报名关系（替代旧版 SimpleUI 后台）</p>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="sa-card">
+      <div class="sa-card-header"><h5 class="sa-card-title"><i class="fas fa-user-plus text-success"></i>新增学生档案</h5></div>
+      <div class="sa-card-body">
+        <form method="post">
+          <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+          <input type="hidden" name="action" value="create_student" />
+          <input type="hidden" name="return_q" value="{{.Query}}" />
+          <div class="mb-2">
+            <label class="form-label">学生姓名</label>
+            <input type="text" name="name" class="form-control" required placeholder="至少2个字符" />
+          </div>
+          <div class="mb-3">
+            <label class="form-label">联系电话（可选，用于区分同名）</label>
+            <input type="text" name="phone" class="form-control" />
+          </div>
+          <button type="submit" class="btn btn-success w-100">创建学生（自动生成学号）</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="sa-card">
+      <div class="sa-card-header flex-wrap gap-2">
+        <h5 class="sa-card-title"><i class="fas fa-address-book text-primary"></i>学生列表</h5>
+        <form method="get" class="d-flex gap-2">
+          <input type="text" name="q" value="{{.Query}}" class="form-control form-control-sm" placeholder="姓名 / 学号 / 电话" style="width:190px;" />
+          <button class="btn btn-primary btn-sm">搜索</button>
+          {{if .Query}}<a href="/students/" class="btn btn-outline-secondary btn-sm">清除</a>{{end}}
+        </form>
+      </div>
+      <div class="table-responsive sa-scroll-table">
+        <table class="table sa-table align-middle">
+          <thead>
+            <tr><th>学号</th><th>姓名 / 电话</th><th>状态</th><th>在班课程</th><th class="text-end">操作</th></tr>
+          </thead>
+          <tbody>
+            {{$csrf := .CSRFToken}}
+            {{$rq := .Query}}
+            {{$courses := .Courses}}
+            {{range .Students}}
+            <tr>
+              <td class="sa-num">{{.StudentNo}}</td>
+              <td>
+                <div class="fw-semibold">{{.Name}}</div>
+                <div class="small text-muted sa-num">{{if .Phone}}{{.Phone}}{{else}}-{{end}}</div>
+              </td>
+              <td>
+                {{if eq .Status "active"}}<span class="sa-badge sa-badge-sage">在读</span>
+                {{else if eq .Status "paused"}}<span class="sa-badge sa-badge-amber">停课</span>
+                {{else}}<span class="sa-badge sa-badge-slate">退班</span>{{end}}
+              </td>
+              <td>
+                <div class="d-flex flex-wrap gap-1">
+                  {{range .Enrollments}}
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="{{$csrf}}" />
+                    <input type="hidden" name="action" value="toggle_enrollment" />
+                    <input type="hidden" name="enrollment_id" value="{{.ID}}" />
+                    <input type="hidden" name="return_q" value="{{$rq}}" />
+                    <button type="submit" class="sa-preset-btn {{if eq .Status "active"}}active{{end}}" title="点击切换退班/恢复">
+                      {{.CourseName}}{{if eq .EnrollmentType "trial"}}(试){{end}}{{if eq .Status "withdrawn"}}(退){{end}}
+                    </button>
+                  </form>
+                  {{else}}<span class="text-muted small">未报名</span>{{end}}
+                </div>
+              </td>
+              <td class="text-end text-nowrap">
+                <button type="button" class="btn btn-sm btn-outline-primary btn-edit-stu"
+                  data-id="{{.ID}}" data-name="{{.Name}}" data-phone="{{.Phone}}" data-status="{{.Status}}"
+                  data-bs-toggle="modal" data-bs-target="#editStudentModal">编辑</button>
+                <button type="button" class="btn btn-sm btn-outline-success btn-enroll-stu"
+                  data-id="{{.ID}}" data-name="{{.Name}}"
+                  data-bs-toggle="modal" data-bs-target="#enrollModal">报班</button>
+              </td>
+            </tr>
+            {{else}}
+            <tr><td colspan="5" class="text-center text-muted py-4">暂无匹配学生</td></tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="editStudentModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: var(--sa-radius);">
+      <form method="post">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+        <input type="hidden" name="action" value="update_student" />
+        <input type="hidden" name="student_id" id="edit_stu_id" />
+        <input type="hidden" name="return_q" value="{{.Query}}" />
+        <div class="modal-header border-bottom-0 pb-1">
+          <h5 class="modal-title fw-bold">编辑学生档案</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body pt-2">
+          <div class="mb-2"><label class="form-label">姓名</label><input type="text" name="name" id="edit_stu_name" class="form-control" required /></div>
+          <div class="mb-2"><label class="form-label">联系电话</label><input type="text" name="phone" id="edit_stu_phone" class="form-control" /></div>
+          <div><label class="form-label">状态</label>
+            <select name="status" id="edit_stu_status" class="form-select">
+              <option value="active">在读</option>
+              <option value="paused">停课</option>
+              <option value="quit">退班</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer border-top-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary btn-sm px-3">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="enrollModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: var(--sa-radius);">
+      <form method="post">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{.CSRFToken}}" />
+        <input type="hidden" name="action" value="upsert_enrollment" />
+        <input type="hidden" name="student_id" id="enroll_stu_id" />
+        <input type="hidden" name="return_q" value="{{.Query}}" />
+        <div class="modal-header border-bottom-0 pb-1">
+          <h5 class="modal-title fw-bold">为 <span id="enroll_stu_name"></span> 报班</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body pt-2">
+          <div class="mb-2"><label class="form-label">选择课程</label>
+            <select name="course_id" class="form-select" required>
+              {{range .Courses}}<option value="{{.ID}}">{{.CourseName}}</option>{{end}}
+            </select>
+          </div>
+          <div><label class="form-label">报名类型</label>
+            <select name="enrollment_type" class="form-select">
+              <option value="regular">正式报名</option>
+              <option value="trial">试听（免费）</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer border-top-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-success btn-sm px-3">确认报名</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "extra_js"}}
+<script>
+  document.querySelectorAll('.btn-edit-stu').forEach(b => {
+    b.addEventListener('click', () => {
+      document.getElementById('edit_stu_id').value = b.dataset.id;
+      document.getElementById('edit_stu_name').value = b.dataset.name;
+      document.getElementById('edit_stu_phone').value = b.dataset.phone;
+      document.getElementById('edit_stu_status').value = b.dataset.status;
+    });
+  });
+  document.querySelectorAll('.btn-enroll-stu').forEach(b => {
+    b.addEventListener('click', () => {
+      document.getElementById('enroll_stu_id').value = b.dataset.id;
+      document.getElementById('enroll_stu_name').textContent = b.dataset.name;
+    });
+  });
+</script>
+{{end}}

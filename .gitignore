@@ -29,6 +29,7 @@ Thumbs.db
 dist/
 build/
 *.spec
+*.exe
 data/
 mysite/staticfiles/
 mysite/db.sqlite3
